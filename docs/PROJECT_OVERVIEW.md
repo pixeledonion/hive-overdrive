@@ -75,7 +75,7 @@ Build original, modern arcade shooter games with fluid controls, ship upgrades, 
 - **Breakable boss parts:** two wings (side fans), mandibles (aimed bursts) and two pods (rings). Breaking a part stops its attack, makes the core attack faster, and drops gems; breaking all five pays an "Exoskeleton Strip" bonus.
 - **Hover focus:** holding your finger still for a quarter second (or holding Shift) narrows the gun into the piercing laser, slows the ship and shows the hitbox.
 - Each level rotates through six track styles (Progressive House, Trance, Acid Trance, Deep Progressive, Goa, Piano House) in a new key, and has its own sky colour. The wave number is no longer shown.
-- **Slower weapon power:** each power level needs more power-ups (1, 2, 3, then 4), shown as pips next to the weapon; power-ups drop less often, and enemies have more health (drone 3, sniper 4, splitter 6, tank 14; +10% per wave).
+- **Slower weapon power:** each power level needs more power-ups (1, 2, 3, then 4), shown as pips next to the weapon; power-ups drop less often, and enemies start a little easier (drone 2, sniper 3, splitter 5, tank 12 hits) but gain 10% health per wave.
 - Not built yet: the practice menu for cleared boss phases.
 
 ## Decisions and recommendations so far
