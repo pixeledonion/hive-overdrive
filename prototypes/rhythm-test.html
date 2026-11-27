@@ -38,6 +38,8 @@
     <div class="row"><span class="lbl">Bar start</span><button data-t="db-">◀ 1 beat</button><button data-t="db+">1 beat ▶</button></div>
     <div class="row"><span class="lbl">Click track</span><button data-t="click" id="clk">OFF</button><button data-t="builtin">Use built-in music</button></div>
   </div>
+  <div class="row"><span class="lbl">Music volume</span><button data-v="m-">−</button><span id="mv" style="min-width:60px">60%</span><button data-v="m+">+</button></div>
+  <div class="row"><span class="lbl">Effects volume</span><button data-v="f-">−</button><span id="fv" style="min-width:60px">100%</span><button data-v="f+">+</button></div>
   <div class="row"><span class="lbl">Audio delay</span>
     <button id="lm">−</button><span id="lv" style="min-width:60px">0 ms</span><button id="lp">+</button></div>
   <p style="font-size:12px">Raise the delay if you use Bluetooth headphones and shots feel early.</p>
@@ -96,7 +98,7 @@ function kick(t) {
   g.gain.setValueAtTime(1, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
   o.connect(g); g.connect(A.drums); o.start(t); o.stop(t + 0.36);
   noiseHit(t, 0.012, 0.2, 'highpass', 3000, A.drums);
-  const d = A.duck.gain; d.cancelScheduledValues(t); d.setValueAtTime(0.22, t); d.linearRampToValueAtTime(1, t + S.step * 2.6);
+  const d = A.duck.gain; d.cancelScheduledValues(t); d.setValueAtTime(0.22 * MIX.music, t); d.linearRampToValueAtTime(MIX.music, t + S.step * 2.6);
 }
 const hatC = (t, v) => noiseHit(t, 0.03, v, 'highpass', 8500, A.drums);
 const hatO = t => noiseHit(t, 0.13, 0.08, 'highpass', 7000, A.drums);
@@ -142,6 +144,7 @@ function riser(t, dur) {
 function boom(t, note, big) {
   const ping = !TR.on;
   noiseHit(t, big ? 0.7 : 0.32, big ? 0.32 : 0.2, 'lowpass', 2600, A.fx, 110);
+  noiseHit(t, 0.09, 0.22, 'bandpass', 3200, A.fx, 1200);                 // bright crack on top
   const c = A.ctx, o = c.createOscillator(), g = c.createGain();
   o.type = 'sine'; o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.25);
   g.gain.setValueAtTime(big ? 0.4 : 0.22, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
@@ -160,6 +163,7 @@ const CH = [{ b: 33, n: [57, 60, 64] }, { b: 29, n: [57, 60, 65] }, { b: 36, n: 
 const ARP = [0, 1, 2, 3, 4, 5, 4, 3, 0, 2, 1, 3, 2, 4, 3, 5];
 const songBar = bi => bi < 32 ? bi : 16 + ((bi - 32) % 16);
 const section = sb => sb < 8 ? 'intro' : sb < 16 ? 'build' : sb < 24 ? 'drop' : sb < 28 ? 'break' : 'rise';
+const MIX = { music: 0.6, fx: 1 };
 const S = { bpm: 132, step: 0, T0: 0, n: 0, nextT: 0, running: false, latMs: 0 };
 
 function playStep(n, t) {
@@ -186,7 +190,8 @@ function playStep(n, t) {
   if (s === 0 && sb === 26) riser(t, S.step * 96);
   if (s === 0 && sb === 16) noiseHit(t, 1.6, 0.12, 'highpass', 5000, A.drums);   // crash on the drop
   const btd = sb === 14 || sb === 30 ? 2 : sb === 15 || sb === 31 ? 1 : 0;
-  qPush({ t, kind: 'step', s, sb, sec, n, btd, pre: preDrop, phr: sb % 4 === 0, drop0: sb === 16 && s === 0 });
+  const ev = { t, kind: 'step', s, sb, sec, n, btd, pre: preDrop, phr: sb % 4 === 0, drop0: sb === 16 && s === 0 };
+  fireSounds(ev); qPush(ev);
 }
 
 // ====================== YOUR OWN TRACK ======================
@@ -268,8 +273,9 @@ function playTrackStep(n, t) {
     const o = A.ctx.createOscillator(), g = A.ctx.createGain(); o.type = 'square'; o.frequency.value = s === 0 ? 2000 : 1300;
     g.gain.setValueAtTime(0.08, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.04); o.connect(g); g.connect(A.fx); o.start(t); o.stop(t + 0.05);
   }
-  qPush({ t, kind: 'step', s, sb: bar, sec, n, btd, pre: btd === 1 && s >= 12, phr: (bar + TR.poff) % 4 === 0,
-    drop0: s === 0 && sec === 'drop' && TR.secs[(bar + TR.nb - 1) % TR.nb] !== 'drop' });
+  const ev = { t, kind: 'step', s, sb: bar, sec, n, btd, pre: btd === 1 && s >= 12, phr: (bar + TR.poff) % 4 === 0,
+    drop0: s === 0 && sec === 'drop' && TR.secs[(bar + TR.nb - 1) % TR.nb] !== 'drop' };
+  fireSounds(ev); qPush(ev);
 }
 function trackInfo() {
   const c = {}; TR.secs.forEach(x => c[x] = (c[x] || 0) + 1);
@@ -299,6 +305,8 @@ function showTune() {
 }
 
 function startSong() {
+  A.fx.gain.value = 0.9 * MIX.fx * (TR.on ? 1.5 : 1);
+  A.duck.gain.value = MIX.music; A.drums.gain.value = 0.9 * Math.min(1, MIX.music + 0.4);
   if (TR.on) S.bpm = TR.bpm;
   S.step = 60 / S.bpm / 4; S.n = 0; S.running = true;
   A.delay.delayTime.value = S.step * 3;
@@ -306,7 +314,7 @@ function startSong() {
     const at = A.ctx.currentTime + 0.3, src = A.ctx.createBufferSource(), bar = S.step * 16;
     src.buffer = TR.buf; src.loop = true; src.loopStart = TR.d; src.loopEnd = TR.d + TR.nb * bar;   // loops on a bar line
     if (!A.track) { A.track = A.ctx.createGain(); A.track.connect(A.ctx.destination); }
-    A.track.gain.value = muted ? 0 : 1;
+    A.track.gain.value = muted ? 0 : MIX.music;
     src.connect(A.track); src.start(at); TR.src = src; S.T0 = at + TR.d;
   } else S.T0 = A.ctx.currentTime + 0.2;
   S.nextT = S.T0;
@@ -421,20 +429,44 @@ function onStep(e) {
   const b = beatAt(e.t);
   if (e.s === 0 && e.phr && e.sec !== 'break' && enemies.length < 40) spawnSquad({ intro: 5, build: 7, drop: 9, rise: 7 }[e.sec], b);
   if (e.drop0) { for (const x of enemies) if (!x.dying) x.flash = 1; }
+  for (const a of firePlan(e)) {
+    if (a.k === 'aimed') shooters(a.n).forEach(x => aimed(x, a.spd));
+    if (a.k === 'straight') shooters(1).forEach(x => ebul.push({ x: x.x, y: x.y + 8, vx: 0, vy: 190 }));
+    if (a.k === 'ring') shooters(1).forEach(x => ringShot(x, 12, 105));
+    if (a.k === 'spiral') { const x = shooters(1)[0]; if (x) ringShot(x, 3, 120, e.s * 0.45); }
+  }
+}
+// What the enemies fire on each 16th note, by section. Used for both the bullets and their sounds.
+function firePlan(e) {
+  const out = [], s = e.s;
   switch (e.sec) {
-    case 'intro': if (e.s === 0) shooters(1).forEach(x => aimed(x, 140)); break;
-    case 'build':
-      if (e.btd ? e.s % 2 === 0 : e.s % 4 === 0) shooters(1).forEach(x => aimed(x, 150)); break;
+    case 'intro': if (s === 0) out.push({ k: 'aimed', n: 1, spd: 140 }); break;
+    case 'build': if (e.btd ? s % 2 === 0 : s % 4 === 0) out.push({ k: 'aimed', n: 1, spd: 150 }); break;
     case 'drop':
-      if (e.s % 4 === 0) shooters(2).forEach(x => aimed(x, 165));                       // on the kick
-      if (e.s % 4 === 2) shooters(1).forEach(x => ebul.push({ x: x.x, y: x.y + 8, vx: 0, vy: 190 }));  // on the offbeat hat
-      if (e.s === 0 && e.sb % 2 === 0) shooters(1).forEach(x => ringShot(x, 12, 105));   // ring on the downbeat
+      if (s % 4 === 0) out.push({ k: 'aimed', n: 2, spd: 165 });          // on the kick
+      if (s % 4 === 2) out.push({ k: 'straight' });                         // on the offbeat hat
+      if (s === 0 && e.sb % 2 === 0) out.push({ k: 'ring' });              // ring on the downbeat
       break;
     case 'rise':
-      if (e.btd !== 1 && e.btd !== 2 && e.s % 4 === 0) shooters(1).forEach(x => aimed(x, 150));
-      if (e.btd === 2 && e.s % 2 === 0) shooters(1).forEach(x => aimed(x, 155));
-      if (e.btd === 1) { const x = shooters(1)[0]; if (x) ringShot(x, 3, 120, e.s * 0.45); }  // spiral on the snare roll
+      if (e.btd !== 1 && e.btd !== 2 && s % 4 === 0) out.push({ k: 'aimed', n: 1, spd: 150 });
+      if (e.btd === 2 && s % 2 === 0) out.push({ k: 'aimed', n: 1, spd: 155 });
+      if (e.btd === 1) out.push({ k: 'spiral' });                           // spiral on the snare roll
       break;
+  }
+  return out;
+}
+// Enemy shot sounds, booked on the audio clock at the exact 16th note
+function fireSounds(e) {
+  if (!sync || muted || !enemies.some(x => x.formed && !x.dying)) return;
+  const c = A.ctx, t = e.t;
+  for (const a of firePlan(e)) {
+    const o = c.createOscillator(), g = c.createGain();
+    if (a.k === 'aimed') { o.type = 'square'; o.frequency.setValueAtTime(1500, t); o.frequency.exponentialRampToValueAtTime(420, t + 0.07); g.gain.setValueAtTime(0.06, t); }
+    else if (a.k === 'straight') { o.type = 'triangle'; o.frequency.setValueAtTime(2400, t); o.frequency.exponentialRampToValueAtTime(1800, t + 0.03); g.gain.setValueAtTime(0.07, t); }
+    else if (a.k === 'ring') { o.type = 'sawtooth'; o.frequency.setValueAtTime(500, t); o.frequency.exponentialRampToValueAtTime(2200, t + 0.12); g.gain.setValueAtTime(0.05, t); }
+    else { o.type = 'square'; o.frequency.setValueAtTime(900 + e.s * 60, t); g.gain.setValueAtTime(0.035, t); }
+    const d = a.k === 'ring' ? 0.14 : a.k === 'straight' ? 0.04 : 0.08;
+    g.gain.exponentialRampToValueAtTime(0.001, t + d); o.connect(g); g.connect(A.fx); o.start(t); o.stop(t + d + 0.01);
   }
 }
 
@@ -484,7 +516,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => keys[e.key] = false);
 function toggleSync() { sync = !sync; freeSpawn = 1; }
-function toggleMute() { muted = !muted; if (A.master) A.master.gain.value = muted ? 0 : 0.75; if (A.track) A.track.gain.value = muted ? 0 : 1; }
+function toggleMute() { muted = !muted; if (A.master) A.master.gain.value = muted ? 0 : 0.75; if (A.track) A.track.gain.value = muted ? 0 : MIX.music; }
 
 // Start screen
 document.querySelectorAll('[data-bpm]').forEach(b => b.onclick = () => {
@@ -496,6 +528,11 @@ document.getElementById('lp').onclick = () => { S.latMs = Math.min(400, S.latMs 
 document.getElementById('go').onclick = () => {
   makeSprites(); audioInit(); resetGame(); startSong(); started = true; document.getElementById('ui').style.display = 'none';
 };
+document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
+  const k = b.dataset.v[0] === 'm' ? 'music' : 'fx', up = b.dataset.v[1] === '+';
+  MIX[k] = Math.round(Math.max(0, Math.min(k === 'fx' ? 2 : 1, MIX[k] + (up ? 0.1 : -0.1))) * 10) / 10;
+  document.getElementById(k === 'music' ? 'mv' : 'fv').textContent = Math.round(MIX[k] * 100) + '%';
+});
 const fileIn = document.getElementById('file');
 fileIn.onchange = () => { if (fileIn.files[0]) loadTrack(fileIn.files[0]); fileIn.value = ''; };
 document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => {
