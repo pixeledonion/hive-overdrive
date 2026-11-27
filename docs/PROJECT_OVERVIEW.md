@@ -55,6 +55,16 @@ Build original, modern arcade shooter games with fluid controls, ship upgrades, 
 - Run in a headless browser: title, wave 1, shop and the boss wave all worked with no errors.
 - Not yet tested on a real iPhone or with players.
 
+### 3. Music-synced levels (branch `music-levels`, in testing)
+- Each level is one original track made in code, about 6 minutes (192 bars) in a 90s progressive trance arrangement: intro, groove, three drops, a breakdown and an outro.
+- Tempo rises through the game: 122, 126, 130 BPM, then a 136 BPM techno boss level; each later block of four adds 2–3 BPM (capped at 152).
+- Drums are modelled on the 808 and 909 drum machines; synths include offbeat and rolling basslines, 303-style acid, organ stabs, trance-gated saws, pads and a hoover lead for bosses.
+- Swarms enter on 4-bar phrases, enemies fire on the drums (drones on the kick, snipers on the clap, tanks on the downbeat, splitters on the offbeat), explosions land on the next 16th note, and breakdowns are rest periods.
+- The boss arrives on the warning build, fights from the drop, and its phases change the music.
+- Sound effects use the same drum machine and synths; gem pickups climb the track's scale.
+- Test helpers: pick a start level on the title screen; N or the pause menu skips a level.
+- Earlier experiments: `prototypes/rhythm-test.html` (branch `rhythm-sync-test`) proved the sync and tested using your own track. Using Suno tracks and stems is parked for later.
+
 ## Decisions and recommendations so far
 
 | Topic | Decision or recommendation |

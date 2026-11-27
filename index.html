@@ -67,82 +67,437 @@ const PU = {
   B: { rgb: '255,95,210', hex: '#ff5fd2' },
 };
 
-// ================= SOUND (synthesized, no files) =================
+// ================= SOUND: 80s/90s drum machine + analog-style synths, all made in code =================
+// Drum sounds are modelled on the classic 808 and 909 drum machines and rendered once into short
+// buffers at start-up (cheap to play back on a phone). Bass, acid, stabs, pads and leads are live synths.
+// Every level gets its own original track; gameplay events are booked on the same audio clock.
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const SCALES = { minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10], phrygian: [0, 1, 3, 5, 7, 8, 10] };
+const scaleNote = (sc, deg) => 12 * Math.floor(deg / 7) + sc[((deg % 7) + 7) % 7];
+const driveCurve = k => { const c = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 512 - 1; c[i] = Math.tanh(k * x) / Math.tanh(k); } return c; };
+
+async function renderKit(sr) {
+  const out = {}, jobs = [];
+  const mk = (name, dur, build) => {
+    const oc = new OfflineAudioContext(1, Math.ceil(dur * sr), sr); build(oc, oc.destination);
+    jobs.push(oc.startRendering().then(b => { out[name] = b; }));
+  };
+  const noise = (oc, dur) => {
+    const b = oc.createBuffer(1, Math.ceil(dur * sr), sr), d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const s = oc.createBufferSource(); s.buffer = b; s.start(0); return s;
+  };
+  const osc = (oc, type, f) => { const o = oc.createOscillator(); o.type = type; o.frequency.value = f; o.start(0); return o; };
+  const env = (oc, node, dest, v, dec, att = 0.0015) => {
+    const g = oc.createGain(); g.gain.setValueAtTime(0, 0); g.gain.linearRampToValueAtTime(v, att);
+    g.gain.exponentialRampToValueAtTime(0.0001, att + dec); node.connect(g); g.connect(dest); return g;
+  };
+  const filt = (oc, type, f, q = 0.7) => { const b = oc.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
+  const metal = oc => { const sum = oc.createGain(); sum.gain.value = 0.22; [205.3, 304.4, 369.6, 522.7, 540, 800].forEach(f => osc(oc, 'square', f).connect(sum)); return sum; };
+
+  // 808 kick: deep, long, boomy sine
+  mk('k808', 1.1, (oc, d) => { const o = osc(oc, 'sine', 130); o.frequency.setValueAtTime(130, 0); o.frequency.exponentialRampToValueAtTime(47, 0.1); env(oc, o, d, 1, 0.95); });
+  // 909 kick: punchy, with a click and a little drive
+  mk('k909', 0.6, (oc, d) => {
+    const sh = oc.createWaveShaper(); sh.curve = driveCurve(2.4); sh.connect(d);
+    const o = osc(oc, 'sine', 260); o.frequency.setValueAtTime(270, 0); o.frequency.exponentialRampToValueAtTime(75, 0.03); o.frequency.exponentialRampToValueAtTime(49, 0.35);
+    env(oc, o, sh, 0.85, 0.48);
+    const hp = filt(oc, 'highpass', 2600); noise(oc, 0.03).connect(hp); env(oc, hp, d, 0.45, 0.012);
+  });
+  // snares
+  mk('sn909', 0.4, (oc, d) => {
+    env(oc, osc(oc, 'triangle', 185), d, 0.5, 0.11); env(oc, osc(oc, 'triangle', 330), d, 0.32, 0.08);
+    const hp = filt(oc, 'highpass', 1800); noise(oc, 0.4).connect(hp); env(oc, hp, d, 0.6, 0.24);
+  });
+  mk('sn808', 0.35, (oc, d) => {
+    env(oc, osc(oc, 'sine', 238), d, 0.5, 0.15); env(oc, osc(oc, 'sine', 476), d, 0.2, 0.1);
+    const hp = filt(oc, 'highpass', 3500); noise(oc, 0.35).connect(hp); env(oc, hp, d, 0.35, 0.16);
+  });
+  // clap: three quick bursts, then a tail
+  mk('clap', 0.5, (oc, d) => {
+    const bp = filt(oc, 'bandpass', 1150, 1.3); bp.connect(d);
+    const g = oc.createGain(); noise(oc, 0.5).connect(g); g.connect(bp); g.gain.setValueAtTime(0, 0);
+    [0, 0.011, 0.022].forEach(t => { g.gain.setValueAtTime(1, t); g.gain.exponentialRampToValueAtTime(0.08, t + 0.009); });
+    g.gain.setValueAtTime(0.9, 0.033); g.gain.exponentialRampToValueAtTime(0.0008, 0.38);
+  });
+  // hats: 808 style is six square waves at metallic pitches; 909 style mixes in noise
+  const hat808 = (name, dur, dec) => mk(name, dur, (oc, d) => { const bp = filt(oc, 'bandpass', 10000), hp = filt(oc, 'highpass', 7000); metal(oc).connect(bp); bp.connect(hp); env(oc, hp, d, 1, dec); });
+  const hat909 = (name, dur, dec) => mk(name, dur, (oc, d) => {
+    const hp = filt(oc, 'highpass', 8000), mix = oc.createGain(), ng = oc.createGain(); ng.gain.value = 0.55;
+    metal(oc).connect(mix); noise(oc, dur).connect(ng); ng.connect(mix); mix.connect(hp); env(oc, hp, d, 0.9, dec);
+  });
+  hat808('ch808', 0.12, 0.05); hat808('oh808', 0.5, 0.33); hat909('ch909', 0.1, 0.045); hat909('oh909', 0.5, 0.3);
+  // 808 cowbell, rimshot, clave and toms
+  mk('cow', 0.5, (oc, d) => {
+    const bp = filt(oc, 'bandpass', 900, 1.1), mix = oc.createGain(); mix.gain.value = 0.5;
+    osc(oc, 'square', 540).connect(mix); osc(oc, 'square', 800).connect(mix); mix.connect(bp);
+    const g = oc.createGain(); bp.connect(g); g.connect(d);
+    g.gain.setValueAtTime(0, 0); g.gain.linearRampToValueAtTime(0.9, 0.002); g.gain.exponentialRampToValueAtTime(0.3, 0.03); g.gain.exponentialRampToValueAtTime(0.0005, 0.42);
+  });
+  mk('rim', 0.08, (oc, d) => { env(oc, osc(oc, 'triangle', 1700), d, 0.5, 0.025); env(oc, osc(oc, 'sine', 455), d, 0.4, 0.02); const hp = filt(oc, 'highpass', 4000); noise(oc, 0.02).connect(hp); env(oc, hp, d, 0.3, 0.008); });
+  mk('clave', 0.1, (oc, d) => env(oc, osc(oc, 'sine', 2500), d, 0.6, 0.05));
+  [['tomL', 95], ['tomM', 135], ['tomH', 190]].forEach(([n, f]) => mk(n, 0.6, (oc, d) => {
+    const o = osc(oc, 'sine', f); o.frequency.setValueAtTime(f * 1.25, 0); o.frequency.exponentialRampToValueAtTime(f, 0.08); env(oc, o, d, 0.8, 0.45);
+    const lp = filt(oc, 'lowpass', 1200); noise(oc, 0.05).connect(lp); env(oc, lp, d, 0.15, 0.03);
+  }));
+  // cymbals
+  mk('crash', 2.2, (oc, d) => { const hp = filt(oc, 'highpass', 5000), mix = oc.createGain(); metal(oc).connect(mix); noise(oc, 2.2).connect(mix); mix.connect(hp); env(oc, hp, d, 0.6, 1.9, 0.003); });
+  mk('ride', 1.3, (oc, d) => { const bp = filt(oc, 'bandpass', 8500, 0.8); metal(oc).connect(bp); env(oc, bp, d, 0.7, 1.1, 0.002); });
+  await Promise.all(jobs);
+  return out;
+}
+
 const Snd = {
-  ctx: null, master: null, muted: false, buf: null, last: {},
-  music: { on: false, next: 0, step: 0, intensity: 0 },
+  ctx: null, master: null, muted: false, last: {}, kit: {}, kitReady: Promise.resolve(), gemStep: 0, gemT: 0,
   init() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    if (this.ctx) { if (this.ctx.state === 'suspended' && !Mus.paused) this.ctx.resume(); return; }
     try {
-      const A = window.AudioContext || window.webkitAudioContext;
-      this.ctx = new A();
-      this.master = this.ctx.createGain(); this.master.gain.value = this.muted ? 0 : 0.8;
-      this.master.connect(this.ctx.destination);
-      const n = this.ctx.sampleRate * 2; this.buf = this.ctx.createBuffer(1, n, this.ctx.sampleRate);
-      const d = this.buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+      const A = window.AudioContext || window.webkitAudioContext, c = this.ctx = new A();
+      const comp = c.createDynamicsCompressor(); comp.threshold.value = -10; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.15;
+      this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.85; this.master.connect(comp); comp.connect(c.destination);
+      this.music = c.createGain(); this.music.gain.value = 0.75; this.music.connect(this.master);
+      this.drums = c.createGain(); this.drums.connect(this.music);
+      this.duck = c.createGain(); this.duck.connect(this.music);          // "sidechain" bus: bass, pads and leads pump with the kick
+      this.fx = c.createGain(); this.fx.gain.value = 1; this.fx.connect(this.master);
+      this.delay = c.createDelay(2); const fb = c.createGain(), lp = c.createBiquadFilter();
+      fb.gain.value = 0.32; lp.type = 'lowpass'; lp.frequency.value = 3000;
+      this.delay.connect(lp); lp.connect(fb); fb.connect(this.delay); lp.connect(this.music);
+      this.send = c.createGain(); this.send.gain.value = 0.32; this.send.connect(this.delay);
+      this.verb = c.createConvolver(); this.verb.buffer = this.impulse(2.2);
+      this.verbSend = c.createGain(); this.verbSend.gain.value = 0.35; this.verbSend.connect(this.verb); this.verb.connect(this.music);
+      this.acidDrive = c.createWaveShaper(); this.acidDrive.curve = driveCurve(3); this.acidDrive.connect(this.duck);
+      const n = c.sampleRate * 2, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+      this.buf = b;
+      this.kitReady = renderKit(c.sampleRate).then(k => { this.kit = k; }).catch(() => {});
     } catch (e) { this.ctx = null; }
   },
-  setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : 0.8; },
-  gap(name, g) { const t = this.ctx.currentTime; if (this.last[name] && t - this.last[name] < g) return false; this.last[name] = t; return true; },
-  tone(f, f2, d, type, v, when = 0, jit = true) {
-    const c = this.ctx, t = c.currentTime + Math.max(0, when), o = c.createOscillator(), g = c.createGain();
-    const j = jit ? 1 + (Math.random() - 0.5) * 0.08 : 1;
-    o.type = type; o.frequency.setValueAtTime(f * j, t);
-    if (f2) o.frequency.exponentialRampToValueAtTime(Math.max(20, f2 * j), t + d);
-    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + d + 0.02);
+  impulse(sec) {
+    const c = this.ctx, n = Math.floor(c.sampleRate * sec), b = c.createBuffer(2, n, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3); }
+    return b;
   },
-  noise(d, v, f1 = 4000, f2 = 200, when = 0, hp = false) {
-    const c = this.ctx, t = c.currentTime + Math.max(0, when);
-    const s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
-    s.buffer = this.buf; s.playbackRate.value = 0.8 + Math.random() * 0.4;
-    fl.type = hp ? 'highpass' : 'lowpass';
+  setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : 0.85; },
+  gap(name, g) { const t = this.ctx.currentTime; if (this.last[name] && t - this.last[name] < g) return false; this.last[name] = t; return true; },
+  // play a drum-machine sound
+  hit(name, t, v = 1, dest = this.drums, rate = 1, verb = 0) {
+    const b = this.kit[name]; if (!b || !this.ctx) return;
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain();
+    s.buffer = b; s.playbackRate.value = rate; g.gain.value = v; s.connect(g); g.connect(dest);
+    if (verb) { const vs = this.ctx.createGain(); vs.gain.value = verb; g.connect(vs); vs.connect(this.verbSend); }
+    s.start(Math.max(t, this.ctx.currentTime));
+  },
+  tone(f, f2, d, type, v, t, dest = this.fx) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    if (f2) o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + d);
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g); g.connect(dest); o.start(t); o.stop(t + d + 0.02);
+  },
+  noise(d, v, f1, f2, t, type = 'lowpass', dest = this.fx) {
+    const c = this.ctx, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.buf; s.loop = true; fl.type = type;
     fl.frequency.setValueAtTime(f1, t); fl.frequency.exponentialRampToValueAtTime(f2, t + d);
     g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    s.connect(fl); fl.connect(g); g.connect(this.master); s.start(t); s.stop(t + d + 0.05);
+    s.connect(fl); fl.connect(g); g.connect(dest); s.start(t, Math.random()); s.stop(t + d + 0.05);
   },
-  play(name) {
+  // Game sound effects, built from the same drum machine and synths so they sit inside the music.
+  // `when` lets the game book a sound exactly on the beat.
+  play(name, when) {
     if (!this.ctx || this.muted) return;
+    const t = Math.max(when || 0, this.ctx.currentTime), K = Mus.kit(), r = () => 0.94 + Math.random() * 0.12;
     switch (name) {
-      case 'shoot': if (this.gap(name, 0.05)) this.tone(1500, 700, 0.06, 'square', 0.018); break;
-      case 'laser': if (this.gap(name, 0.05)) this.tone(2400, 1700, 0.05, 'sawtooth', 0.011); break;
-      case 'missile': if (this.gap(name, 0.08)) this.noise(0.18, 0.05, 3000, 700); break;
-      case 'hit': if (this.gap(name, 0.03)) this.tone(520, 300, 0.04, 'square', 0.014); break;
-      case 'boom': if (this.gap(name, 0.03)) { this.noise(0.35, 0.2, 3000, 150); this.tone(160, 40, 0.25, 'sine', 0.18); } break;
-      case 'bigboom': this.noise(0.9, 0.3, 2500, 80); this.tone(110, 30, 0.7, 'sine', 0.3); break;
-      case 'gem': if (this.gap(name, 0.035)) this.tone(1800, 2700, 0.06, 'sine', 0.028); break;
-      case 'power': [523, 659, 784, 1046].forEach((f, i) => this.tone(f, null, 0.1, 'square', 0.035, i * 0.06, false)); break;
-      case 'shieldHit': this.tone(500, 1400, 0.25, 'sine', 0.09); break;
-      case 'die': this.tone(400, 50, 0.7, 'sawtooth', 0.08); this.noise(1, 0.3, 2000, 60); break;
-      case 'bomb': this.noise(1.4, 0.35, 6000, 60); this.tone(80, 25, 1.2, 'sine', 0.35); break;
-      case 'dive': if (this.gap(name, 0.3)) this.tone(900, 300, 0.35, 'triangle', 0.025); break;
-      case 'snipe': if (this.gap(name, 0.08)) this.tone(1200, 500, 0.1, 'triangle', 0.025); break;
-      case 'tankFire': if (this.gap(name, 0.1)) this.tone(220, 90, 0.15, 'square', 0.04); break;
-      case 'warn': for (let i = 0; i < 4; i++) { this.tone(440, null, 0.18, 'square', 0.05, i * 0.4, false); this.tone(330, null, 0.18, 'square', 0.05, i * 0.4 + 0.2, false); } break;
-      case 'buy': this.tone(660, null, 0.08, 'square', 0.04, 0, false); this.tone(990, null, 0.12, 'square', 0.04, 0.08, false); break;
-      case 'deny': this.tone(180, 120, 0.15, 'square', 0.04); break;
-      case 'wave': [392, 523, 659].forEach((f, i) => this.tone(f, null, 0.14, 'triangle', 0.06, i * 0.09, false)); break;
-      case 'phase': this.tone(200, 800, 0.4, 'sawtooth', 0.05); break;
+      case 'shoot': if (this.gap(name, 0.06)) this.hit('ch' + K, t, 0.07, this.fx, 1.5); break;
+      case 'laser': if (this.gap(name, 0.06)) this.tone(2400, 1700, 0.05, 'sawtooth', 0.008, t); break;
+      case 'missile': if (this.gap(name, 0.08)) { this.hit('clave', t, 0.1, this.fx, 0.7); this.noise(0.16, 0.04, 3000, 700, t); } break;
+      case 'hit': if (this.gap(name, 0.035)) this.hit('rim', t, 0.16, this.fx, r()); break;
+      case 'boom':
+        if (this.gap(name + t.toFixed(3), 0.001)) {
+          this.hit('k808', t, 0.5, this.fx, 1.3); this.hit('sn909', t, 0.3, this.fx, 0.65 * r());
+          this.tone(mtof(Mus.note(1)), null, 0.22, 'triangle', 0.05, t); this.tone(mtof(Mus.note(1)), null, 0.22, 'triangle', 0.03, t, this.send);
+        }
+        break;
+      case 'bigboom': this.hit('k808', t, 0.9, this.fx, 0.8); this.hit('sn909', t, 0.45, this.fx, 0.5); this.hit('crash', t, 0.3, this.fx, 1, 0.3); break;
+      case 'gem': {
+        if (!this.gap(name, 0.035)) break;
+        if (t - this.gemT > 0.9) this.gemStep = 0; this.gemT = t;
+        const f = mtof(Mus.scale(14 + (this.gemStep++ % 10)));               // gems climb the track's scale
+        this.tone(f, null, 0.12, 'triangle', 0.045, t); this.tone(f * 2, null, 0.06, 'sine', 0.02, t);
+        break;
+      }
+      case 'power': { const g0 = Mus.on ? Mus.nextGrid() : t; [0, 2, 4, 7].forEach((d, i) => this.acidNote(mtof(Mus.scale(7 + d)), g0 + i * Mus.step, 0.12)); break; }
+      case 'shieldHit': this.hit('crash', t, 0.25, this.fx, 1.4); this.tone(500, 1400, 0.25, 'sine', 0.08, t); break;
+      case 'die': this.hit('k808', t, 1, this.fx, 0.55); this.noise(1, 0.3, 2000, 60, t); break;
+      case 'bomb': this.noise(1.4, 0.3, 6000, 60, t); this.hit('k808', t, 1, this.fx, 0.45); this.hit('crash', t, 0.4, this.fx, 0.8, 0.4); break;
+      case 'dive': if (this.gap(name, 0.3)) this.tone(900, 300, 0.3, 'sawtooth', 0.012, t); break;
+      case 'droneFire': if (this.gap(name + t.toFixed(3), 0.001)) this.tone(1500, 420, 0.07, 'square', 0.035, t); break;
+      case 'snipe': if (this.gap(name + t.toFixed(3), 0.001)) { this.hit('clave', t, 0.35, this.fx, 1.1); this.tone(2200, 900, 0.08, 'square', 0.02, t); } break;
+      case 'tankFire': if (this.gap(name + t.toFixed(3), 0.001)) this.hit('tomL', t, 0.55, this.fx, 1); break;
+      case 'splitFire': if (this.gap(name + t.toFixed(3), 0.001)) this.hit('rim', t, 0.3, this.fx, 1.3); break;
+      case 'ringFire': this.tone(500, 2000, 0.13, 'sawtooth', 0.04, t); this.hit('tomH', t, 0.4, this.fx); break;
+      case 'spiral': this.hit('ch' + K, t, 0.25, this.fx, 1.2); this.tone(1200 + Math.random() * 600, null, 0.03, 'square', 0.015, t); break;
+      case 'warn': for (let i = 0; i < 4; i++) Mus.hoover(t + i * Mus.step * 8, mtof(Mus.scale(14 + (i % 2 ? 1 : 0))), Mus.step * 6, this.fx); break;
+      case 'buy': Mus.stab(t, [0, 2, 4].map(d => mtof(Mus.scale(14 + d))), this.fx); break;
+      case 'deny': this.hit('tomL', t, 0.4, this.fx, 0.7); break;
+      case 'wave': Mus.orchHit(t); break;
+      case 'phase': Mus.hoover(t, mtof(Mus.scale(7)), 0.6, this.fx); this.hit('crash', t, 0.4, this.fx, 1, 0.3); break;
     }
   },
-  startMusic() { if (!this.ctx) return; this.music.on = true; this.music.next = this.ctx.currentTime + 0.1; this.music.step = 0; },
-  tickMusic() {
-    const m = this.music; if (!this.ctx || !m.on || this.muted) return;
-    const now = this.ctx.currentTime, sp = 60 / 126 / 4;
-    if (m.next < now - 0.2) m.next = now + 0.05;
-    while (m.next < now + 0.12) { this.musicStep(m.step, m.next - now); m.next += sp; m.step = (m.step + 1) % 64; }
+  acidNote(f, t, dur, dest = this.fx) {
+    const c = this.ctx, o = c.createOscillator(), fl = c.createBiquadFilter(), g = c.createGain();
+    o.type = 'sawtooth'; o.frequency.value = f; fl.type = 'lowpass'; fl.Q.value = 14;
+    fl.frequency.setValueAtTime(f * 6, t); fl.frequency.exponentialRampToValueAtTime(f * 1.2, t + dur);
+    g.gain.setValueAtTime(0.07, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(fl); fl.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.02);
   },
-  musicStep(s, when) {
-    const st16 = s % 16, root = [55, 55, 43.65, 49][Math.floor(s / 16) % 4], I = this.music.intensity;
-    if (st16 % 4 === 0) this.tone(150, 40, 0.18, 'sine', 0.22, when, false);
-    if (st16 % 2 === 0) this.tone(root * (st16 % 8 === 6 ? 2 : 1), null, 0.11, 'square', 0.028, when, false);
-    if (st16 % 4 === 2) this.noise(0.04, 0.035, 9000, 6000, when, true);
-    if (I >= 2 && (st16 === 4 || st16 === 12)) this.noise(0.12, 0.06, 3000, 1200, when);
-    if (I >= 1 && st16 % 2 === 1) this.tone(root * 4 * [1, 1.5, 2, 1.19][(st16 >> 1) % 4], null, 0.09, 'square', 0.01, when, false);
+};
+
+// ---------- songs ----------
+const NAME_A = ['Amber', 'Neon', 'Velvet', 'Solar', 'Crystal', 'Midnight', 'Electric', 'Golden', 'Phantom', 'Liquid', 'Silver', 'Ultra', 'Hollow', 'Prism'];
+const NAME_B = ['Hive', 'Swarm', 'Nectar', 'Drone', 'Comb', 'Pulse', 'Sting', 'Queen', 'Wings', 'Pollen', 'Honey', 'Signal', 'Colony', 'Larva'];
+function makeSong(level) {
+  const boss = level % 4 === 0, tier = Math.floor((level - 1) / 4), R = rng(level * 7919 + 1234);
+  const pick = a => a[Math.floor(R() * a.length)], mask = (p) => Array.from({ length: 16 }, () => R() < p);
+  // easier levels are slower (progressive house), later ones faster (trance), boss levels are techno
+  const bpm = Math.min(152, boss ? 136 + tier * 3 : [122, 126, 130][(level - 1) % 4] + tier * 2);
+  const scaleName = boss ? pick(['phrygian', 'minor']) : pick(['minor', 'minor', 'dorian']);
+  const prog = pick([[0, 5, 2, 6], [0, 3, 5, 4], [0, 6, 5, 6], [0, 5, 3, 4], [0, 2, 5, 6], [0, 3, 6, 4]]);
+  const acid = Array.from({ length: 16 }, (_, i) => ({ on: i % 4 === 0 || R() < 0.55, deg: pick([0, 0, 0, 7, 3, 5, -2, 2]), acc: R() < 0.3, slide: R() < 0.25 }));
+  const melody = []; for (let i = 0; i < 32; i++) melody.push(i % 4 === 0 || R() < 0.3 ? pick([0, 2, 4, 4, 7, 6, 5, 9]) : -1);
+  const percName = pick(boss ? ['tomM', 'rim', 'cow'] : ['cow', 'rim', 'clave', 'cow', 'tomM']);
+  return {
+    level, boss, bpm, scale: SCALES[scaleName], scaleName, prog,
+    root: 33 + Math.floor(R() * 8),                                   // bass key: A1 to E2
+    kit: boss ? '909' : level % 2 ? '808' : '909',
+    kickRate: 0.96 + R() * 0.08,
+    bass: boss ? 'acid' : level === 1 ? 'offbeat' : pick(['offbeat', 'rolling', 'rolling']),
+    lead: boss ? 'hoover' : pick(['stab', 'gate', 'stab', 'gate', 'arp']),
+    arp: Array.from({ length: 16 }, () => Math.floor(R() * 6)),
+    stabs: pick([[0, 3, 6, 10, 12], [2, 6, 10, 14], [0, 6, 8, 14], [3, 6, 11, 14]]),
+    gate: pick([[1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0], [1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 1], [1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1]]),
+    acid, melody, perc: { name: percName, mask: mask(boss ? 0.35 : 0.22) }, ghost: mask(0.18),
+    acidInDrops: boss || R() < 0.5,
+    name: `${pick(NAME_A)} ${pick(NAME_B)}`,
+  };
+}
+// The hangar (shop) gets a slow, calm groove
+function hangarSong(level) { const s = makeSong(level + 1); return { ...s, boss: false, bpm: 100, kit: '808', lead: 'stab', hangar: true, name: 'Hangar' }; }
+
+// A 192-bar progressive trance arrangement (about 6 minutes) built in 4/8-bar blocks
+function normalPlan() {
+  const P = [];
+  const add = (n, sec, f) => { for (let i = 0; i < n; i++) P.push({ sec, i, n, ...f(i) }); };
+  add(16, 'intro', i => ({ kick: 1, hat: i >= 8 ? 2 : i >= 4 ? 1 : 0, perc: i >= 8, bass: i >= 12 ? 1 : 0, crash: i === 0 }));
+  add(16, 'groove', i => ({ kick: 1, hat: 2, clap: true, perc: true, bass: i >= 8 ? 2 : 1, arp: 1, riser: i === 12 ? 4 : 0, roll: i >= 14 ? i - 13 : 0, btd: i >= 14 ? 16 - i : 0 }));
+  add(32, 'drop', i => ({ kick: 1, hat: 3, clap: true, perc: true, bass: 2, arp: 2, lead: true, pad: true, crash: i % 8 === 0 }));
+  add(16, 'groove', i => ({ kick: 1, hat: 2, clap: true, perc: true, bass: 2, acid: true, ghost: true, crash: i === 0 }));
+  add(16, 'break', i => ({ pad: true, melody: true, arp: 1, riser: 0 }));
+  add(8, 'rise', i => ({ pad: true, melody: true, arp: 1, kick: i >= 4 ? 1 : 0, riser: i === 0 ? 8 : 0, roll: i >= 6 ? i - 5 : 0, btd: i >= 6 ? 8 - i : 0 }));
+  add(32, 'drop', i => ({ kick: 1, hat: 3, clap: true, perc: true, bass: 2, arp: 2, lead: true, pad: true, acid: 'song', crash: i % 8 === 0 }));
+  add(8, 'groove', i => ({ kick: 1, hat: 1, bass: 2, ghost: true, roll: i >= 6 ? i - 5 : 0, btd: i >= 6 ? 8 - i : 0, riser: i === 4 ? 4 : 0 }));
+  add(32, 'drop', i => ({ kick: 1, hat: 3, clap: true, perc: true, bass: 2, arp: 2, lead: true, pad: true, acid: 'song', ghost: true, peak: true, crash: i % 8 === 0 }));
+  add(16, 'outro', i => ({ kick: 1, hat: i < 12 ? 2 : 1, perc: i < 8, bass: i < 8 ? 1 : 0, pad: i < 8 }));
+  return P;
+}
+const NORMAL_PLAN = normalPlan();
+
+const Mus = {
+  song: null, on: false, T0: 0, n: 0, nextT: 0, step: 0.12, q: [], paused: false, ended: false,
+  bossPhase: 1, bossDeadBar: null, hook: null, lastAcid: 0, gen: 0,
+  kit() { return this.song ? this.song.kit : '909'; },
+  async start(song) {
+    Snd.init(); if (!Snd.ctx) return;
+    const gen = ++this.gen; this.on = false; this.q.length = 0;
+    await Snd.kitReady; if (gen !== this.gen) return;
+    this.song = song; this.step = 60 / song.bpm / 4; this.n = 0; this.ended = false;
+    this.bossPhase = 1; this.bossDeadBar = null;
+    this.T0 = Snd.ctx.currentTime + 0.25; this.nextT = this.T0;
+    Snd.delay.delayTime.value = this.step * 3; Snd.duck.gain.value = 1;
+    this.on = true;
+  },
+  stop() { this.gen++; this.on = false; this.q.length = 0; },
+  tick() {
+    if (!this.on || !Snd.ctx || this.paused) return;
+    const now = Snd.ctx.currentTime;
+    while (this.nextT < now - 0.05) { this.n++; this.nextT = this.T0 + this.n * this.step; }   // woke from sleep: skip, don't burst
+    while (this.on && this.nextT < now + 0.12) { this.playStep(this.n, this.nextT); this.n++; this.nextT = this.T0 + this.n * this.step; }
+  },
+  // the moment the player is hearing (audio clock minus output delay)
+  heard() { const c = Snd.ctx; return c ? c.currentTime - (c.outputLatency || c.baseLatency || 0) : 0; },
+  beat(t = this.heard()) { return (t - this.T0) / (this.step * 4); },
+  nextGrid(div = 1) { const u = this.step * div, k = Math.ceil((Snd.ctx.currentTime + 0.01 - this.T0) / u); return this.T0 + Math.max(0, k) * u; },
+  push(e) { let i = this.q.length; while (i > 0 && this.q[i - 1].t > e.t) i--; this.q.splice(i, 0, e); },
+  bar(i) {
+    const s = this.song;
+    if (s.hangar) return { sec: 'hangar', i: i % 8, n: 8, kick: i % 8 >= 4 ? 1 : 0, hat: 1, pad: true, melody: true, perc: true };
+    if (!s.boss) return i < NORMAL_PLAN.length ? NORMAL_PLAN[i] : { sec: 'end' };
+    // boss track: intro, warning build, then a fight loop that follows the boss's phase, then an outro
+    if (this.bossDeadBar !== null && i >= this.bossDeadBar) {
+      const j = i - this.bossDeadBar;
+      return j < 8 ? { sec: 'outro', i: j, n: 8, kick: 1, hat: 2, acid: true, bass: 1, crash: j === 0, pad: true } : { sec: 'end' };
+    }
+    if (i < 8) return { sec: 'intro', i, n: 8, kick: 1, hat: i >= 4 ? 2 : 1, perc: true, bass: 1, crash: i === 0 };
+    if (i < 16) return { sec: 'rise', i: i - 8, n: 8, kick: i < 14 ? 1 : 0, hat: 2, acid: true, bass: 1, riser: i === 8 ? 8 : 0, roll: i >= 14 ? i - 13 : 0, btd: i >= 14 ? 16 - i : 0, warn: i === 8 };
+    const j = i - 16, ph = this.bossPhase;
+    return { sec: 'boss', i: j % 16, n: 16, ph, kick: 1, hat: ph >= 3 ? 3 : 2, clap: true, perc: true, bass: 2, acid: true, lead: ph >= 2, ghost: ph >= 2, peak: ph >= 3, crash: j % 8 === 0 };
+  },
+  chordDeg(bi) { const s = this.song; return s ? s.prog[((bi % 4) + 4) % 4] : 0; },
+  // MIDI note of a scale degree in the current song (0 = the key's root, two octaves above the bass)
+  scale(deg) { const s = this.song; return s ? s.root + 24 + scaleNote(s.scale, deg) : 57 + deg; },
+  // a random note from the chord playing right now (used to tune explosions)
+  note(oct = 0) { const bi = Math.max(0, Math.floor(this.beat() / 4)), d = this.chordDeg(bi); return this.scale(d + [0, 2, 4][Math.floor(Math.random() * 3)] + 7 * oct); },
+  pump(t) { const d = Snd.duck.gain; d.cancelScheduledValues(t); d.setValueAtTime(0.25, t); d.linearRampToValueAtTime(1, t + this.step * 2.6); },
+
+  playStep(n, t) {
+    const s = n % 16, bi = Math.floor(n / 16), B = this.bar(bi), song = this.song, K = song.kit;
+    if (B.sec === 'end') { if (!this.ended) { this.ended = true; this.push({ t, kind: 'end' }); } return; }
+    const deg = this.chordDeg(bi), chord = [0, 2, 4].map(d => mtof(this.scale(deg + d))), st = this.step;
+    const pre = B.btd === 1 && s >= 12;                                  // a beat of silence before the drop
+    const C = Snd.drums;
+    // --- drums
+    if (B.kick && s % 4 === 0 && !pre) { Snd.hit('k' + K, t, K === '808' ? 0.95 : 0.9, C, song.kickRate); this.pump(t); }
+    if (B.peak && song.boss && s % 4 === 2) Snd.hit('k909', t, 0.3, C, 1.4);
+    if (B.hat) {
+      if (s % 4 === 2) Snd.hit(B.hat >= 2 ? 'oh' + K : 'ch' + K, t, B.hat >= 2 ? 0.32 : 0.28, C);
+      else if (B.hat >= 3 || s % 2 === 0) Snd.hit('ch' + K, t, s % 4 === 0 ? 0.16 : B.hat >= 3 ? (s % 2 ? 0.1 : 0.18) : 0.14, C);
+    }
+    if (B.clap && (s === 4 || s === 12) && !pre) { Snd.hit('clap', t, 0.5, C, 1, 0.25); if (K === '808') Snd.hit('sn808', t, 0.3, C); }
+    if (B.perc && song.perc.mask[s]) Snd.hit(song.perc.name, t, song.perc.name === 'cow' ? 0.18 : 0.28, C);
+    if (B.ghost && song.ghost[s] && s % 4) Snd.hit('rim', t, 0.15, C);
+    if (B.roll) { if (B.roll === 2 || s % 2 === 0) Snd.hit('sn' + K, t, 0.12 + 0.45 * (s / 16) * B.roll / 2, C); }
+    if (B.crash && s === 0) Snd.hit('crash', t, 0.32, C, 1, 0.25);
+    if (song.hangar && s === 0 && bi % 2 === 0) Snd.hit('ride', t, 0.1, C);
+    if (B.riser && s === 0) this.riser(t, B.riser * 16 * st);
+    if (B.warn && s === 0) Snd.play('warn', t);
+    // --- bass
+    const bf = mtof(song.root + scaleNote(song.scale, deg));
+    if (B.bass) {
+      const cut = B.bass === 1 ? 260 + (B.i / B.n) * 500 : 750;
+      if (song.bass === 'acid') { if (song.acid[s].on) this.acid(t, bf * Math.pow(2, scaleNote(song.scale, song.acid[s].deg) / 12) / 1, st * 0.95, B.bass === 1 ? 500 : 900, song.acid[s]); }
+      else if (song.bass === 'offbeat') { if (s % 4 === 2) this.bass(t, bf, st * 1.7, cut); }
+      else if (s % 4 !== 0) this.bass(t, bf * (s % 4 === 3 && s > 8 ? 2 : 1), st * 0.9, cut);
+    }
+    // --- acid line on top (some drops and every boss)
+    if ((B.acid === true || (B.acid === 'song' && song.acidInDrops)) && song.bass !== 'acid' && song.acid[s].on) {
+      this.acid(t, bf * 2 * Math.pow(2, scaleNote(song.scale, song.acid[s].deg) / 12), st * 0.9, 700 + (B.i / B.n) * 1800, song.acid[s]);
+    }
+    if (song.boss && B.acid && song.bass === 'acid' && B.sec === 'boss' && B.ph >= 2 && song.acid[(s + 8) % 16].on && s % 2) {
+      this.acid(t, bf * 4 * Math.pow(2, scaleNote(song.scale, song.acid[(s + 8) % 16].deg) / 12), st * 0.8, 1500, song.acid[(s + 8) % 16]);
+    }
+    // --- arpeggio
+    if (B.arp) {
+      const tones = [...chord, ...chord.map(f => f * 2)], cut = B.arp === 1 ? 400 + (B.i / B.n) * 2600 : 3400;
+      this.arp(t, tones[song.arp[s]] * 2, cut, B.sec === 'break' ? 0.04 : 0.03);
+    }
+    // --- lead
+    if (B.lead) {
+      if (song.lead === 'stab' && song.stabs.includes(s)) this.stab(t, chord.map(f => f * 2));
+      if (song.lead === 'gate' && song.gate[s]) this.gateSaw(t, chord.map(f => f * 2), st * 0.85);
+      if (song.lead === 'arp') this.arp(t, [...chord, ...chord.map(f => f * 2)][song.arp[(s + 5) % 16]] * 4, 4200, 0.022);
+      if (song.lead === 'hoover' && (s === 0 || s === 10)) this.hoover(t, chord[0], st * (s === 0 ? 6 : 4));
+    }
+    // --- pad and breakdown melody
+    if (B.pad && s === 0) this.pad(t, chord, st * 16, B.sec === 'break' || B.sec === 'rise' || song.hangar ? 1300 : 2400, B.sec === 'break' || song.hangar ? 0.7 : 0.04);
+    if (B.melody) { const m = song.melody[(bi % 2) * 16 + s]; if (m >= 0 && s % 2 === 0) this.leadNote(t, mtof(this.scale(deg + m) + 12), st * 3); }
+    // --- gameplay event for this 16th note
+    const next = this.bar(bi + 1);
+    const ev = { t, kind: 'step', s, n, bar: bi, sec: B.sec, i: B.i, btd: B.btd || 0, pre, peak: !!B.peak, ph: B.ph || 0,
+      phr: B.i % 4 === 0, drop0: s === 0 && (B.sec === 'drop' || B.sec === 'boss') && B.i === 0, total: song.boss ? 0 : NORMAL_PLAN.length, nextSec: next.sec };
+    if (this.hook) this.hook(ev);
+    this.push(ev);
+  },
+
+  // ---- synth voices (all scheduled at exact times) ----
+  bass(t, f, dur, cut) {
+    const c = Snd.ctx, fl = c.createBiquadFilter(), g = c.createGain();
+    fl.type = 'lowpass'; fl.Q.value = 6; fl.frequency.setValueAtTime(cut * 3.5, t); fl.frequency.exponentialRampToValueAtTime(cut, t + dur * 0.7);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    for (const det of [-7, 7]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det; o.connect(fl); o.start(t); o.stop(t + dur + 0.02); }
+    fl.connect(g); g.connect(Snd.duck);
+  },
+  // 303-style acid: resonant filter with an envelope, accents and slides
+  acid(t, f, dur, cut, p) {
+    const c = Snd.ctx, o = c.createOscillator(), fl = c.createBiquadFilter(), g = c.createGain();
+    o.type = 'sawtooth';
+    if (p.slide && this.lastAcid) { o.frequency.setValueAtTime(this.lastAcid, t); o.frequency.exponentialRampToValueAtTime(f, t + dur * 0.5); } else o.frequency.setValueAtTime(f, t);
+    this.lastAcid = f;
+    fl.type = 'lowpass'; fl.Q.value = p.acc ? 18 : 12;
+    fl.frequency.setValueAtTime(cut * (p.acc ? 5 : 2.6), t); fl.frequency.exponentialRampToValueAtTime(Math.max(120, cut * 0.6), t + dur * 1.1);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(p.acc ? 0.13 : 0.085, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + dur * (p.slide ? 1.6 : 1.05));
+    o.connect(fl); fl.connect(g); g.connect(Snd.acidDrive); g.connect(Snd.send); o.start(t); o.stop(t + dur * 1.7);
+  },
+  arp(t, f, cut, v) {
+    const c = Snd.ctx, o = c.createOscillator(), fl = c.createBiquadFilter(), g = c.createGain();
+    o.type = 'square'; o.frequency.value = f; fl.type = 'lowpass'; fl.Q.value = 8; fl.frequency.value = cut;
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + this.step * 1.4);
+    o.connect(fl); fl.connect(g); g.connect(Snd.duck); g.connect(Snd.send); o.start(t); o.stop(t + this.step * 1.5);
+  },
+  // 90s organ/piano-house stab
+  stab(t, freqs, dest = Snd.duck) {
+    const c = Snd.ctx, g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+    for (const f of freqs) [[1, 1], [2, 0.5], [3.01, 0.25], [4.02, 0.12]].forEach(([h, a]) => {
+      const o = c.createOscillator(), og = c.createGain(); o.type = 'sine'; o.frequency.value = f * h; og.gain.value = a; o.connect(og); og.connect(g); o.start(t); o.stop(t + 0.3);
+    });
+    g.connect(dest); if (dest === Snd.duck) { const v = c.createGain(); v.gain.value = 0.5; g.connect(v); v.connect(Snd.verbSend); }
+  },
+  // trance-gated supersaw chord (one 16th-note slice)
+  gateSaw(t, freqs, dur) {
+    const c = Snd.ctx, fl = c.createBiquadFilter(), g = c.createGain();
+    fl.type = 'lowpass'; fl.frequency.value = 2800;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.035, t + 0.005); g.gain.setValueAtTime(0.035, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    for (const f of freqs) for (const det of [-14, 9]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det; o.connect(fl); o.start(t); o.stop(t + dur + 0.02); }
+    fl.connect(g); g.connect(Snd.duck); g.connect(Snd.send);
+  },
+  pad(t, freqs, dur, cut, att) {
+    const c = Snd.ctx, fl = c.createBiquadFilter(), g = c.createGain();
+    fl.type = 'lowpass'; fl.frequency.value = cut;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.03, t + att); g.gain.setValueAtTime(0.03, t + dur - 0.08); g.gain.exponentialRampToValueAtTime(0.001, t + dur + 0.3);
+    for (const f of freqs) for (const det of [-14, 0, 14]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det + Math.random() * 6 - 3; o.connect(fl); o.start(t); o.stop(t + dur + 0.35); }
+    fl.connect(g); g.connect(Snd.duck); g.connect(Snd.verbSend);
+  },
+  leadNote(t, f, dur) {
+    const c = Snd.ctx, fl = c.createBiquadFilter(), g = c.createGain();
+    fl.type = 'lowpass'; fl.frequency.setValueAtTime(3200, t); fl.frequency.exponentialRampToValueAtTime(1200, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.035, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    for (const [type, det] of [['sawtooth', -8], ['square', 8]]) { const o = c.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = det; o.connect(fl); o.start(t); o.stop(t + dur + 0.02); }
+    fl.connect(g); g.connect(Snd.duck); g.connect(Snd.send); g.connect(Snd.verbSend);
+  },
+  // "hoover": detuned saws that bend down into the note (early-90s rave/techno sound)
+  hoover(t, f, dur, dest = Snd.duck) {
+    const c = Snd.ctx, fl = c.createBiquadFilter(), g = c.createGain();
+    fl.type = 'lowpass'; fl.frequency.value = 2200;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.045, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    for (const [m, det] of [[1, -22], [1, 0], [1, 19], [0.5, 0]]) {
+      const o = c.createOscillator(); o.type = 'sawtooth'; o.detune.value = det;
+      o.frequency.setValueAtTime(f * m * 1.5, t); o.frequency.exponentialRampToValueAtTime(f * m, t + 0.14); o.connect(fl); o.start(t); o.stop(t + dur + 0.02);
+    }
+    fl.connect(g); g.connect(dest);
+  },
+  // rave "orchestra hit" for level banners
+  orchHit(t) {
+    const c = Snd.ctx; if (!this.song) return;
+    const freqs = [0, 4, 7, 12].map(d => mtof(this.scale(d) - 12 + 0));
+    const fl = c.createBiquadFilter(), g = c.createGain(); fl.type = 'lowpass'; fl.frequency.setValueAtTime(5000, t); fl.frequency.exponentialRampToValueAtTime(800, t + 0.4);
+    g.gain.setValueAtTime(0.09, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+    for (const f of freqs) for (const det of [-10, 10]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det; o.connect(fl); o.start(t); o.stop(t + 0.55); }
+    fl.connect(g); g.connect(Snd.fx); const v = c.createGain(); v.gain.value = 0.6; g.connect(v); v.connect(Snd.verbSend);
+    Snd.hit('crash', t, 0.25, Snd.fx);
+  },
+  riser(t, dur) {
+    const c = Snd.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = Snd.buf; s.loop = true; f.type = 'bandpass'; f.Q.value = 2;
+    f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(9000, t + dur);
+    g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(0.1, t + dur); g.gain.exponentialRampToValueAtTime(0.001, t + dur + 0.05);
+    s.connect(f); f.connect(g); g.connect(Snd.music); s.start(t); s.stop(t + dur + 0.1);
   },
 };
 addEventListener('pointerdown', () => Snd.init(), { capture: true });
 addEventListener('keydown', () => Snd.init(), { capture: true });
+setInterval(() => Mus.tick(), 25);
 
 // ================= TEXTURES (original neon vector art, drawn at load) =================
 function makeTextures(s) {
@@ -312,7 +667,10 @@ class Game extends Phaser.Scene {
     this.trail = this.add.particles(0, 0, 'spark', { speed: { min: 0, max: 20 }, lifespan: 260, scale: { start: 0.5, end: 0 }, alpha: { start: 0.8, end: 0 }, tint: 0xff8a3d, blendMode: 'ADD', emitting: false }).setDepth(14);
 
     this.flashRect = this.add.rectangle(W / 2, H / 2, W, H, 0xffffff, 1).setDepth(150).setAlpha(0);
-    this.bossBar = this.add.graphics().setDepth(101);
+    this.bossBar = this.add.graphics().setDepth(101); this.progBar = this.add.graphics().setDepth(101);
+    this.pulseRect = this.add.rectangle(W / 2, H / 2, W, H, 0xff5fd2, 1).setDepth(3).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+    this.beatPulse = 0; this.lvlSel = 1; this.spawnQ = [];
+    Mus.hook = ev => this.planFire(ev); window.__scene = this; window.__mus = Mus; window.__snd = Snd;
 
     this.buildHUD(); this.buildTitle(); this.buildOverlays();
     this.hudC.setVisible(false);
@@ -321,6 +679,8 @@ class Game extends Phaser.Scene {
     this.keys = this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,ENTER');
     this.input.keyboard.on('keydown', ev => {
       const k = ev.key.toLowerCase();
+      if (this.state === 'title' && (k === 'arrowleft' || k === 'arrowright')) { this.pickLevel(k === 'arrowright' ? 1 : -1); return; }
+      if (k === 'n' && this.state === 'play' && !this.paused) { this.levelEnd(); return; }
       if (k === 'p' || k === 'escape') this.togglePause();
       else if (k === 'm') this.toggleMute();
       else if (k === 'b' || k === 'x') this.bomb();
@@ -350,7 +710,8 @@ class Game extends Phaser.Scene {
     add(this.add.rectangle(W / 2, H - 50, W, 100, 0x05030f, 0.55));
     add(this.add.text(18, 12, 'SCORE', st(12, '#8a83b8')));
     h.score = add(this.add.text(18, 26, '0', st(26)));
-    add(this.add.text(W / 2, 12, 'WAVE', st(12, '#8a83b8')).setOrigin(0.5, 0));
+    add(this.add.text(W / 2, 12, 'LEVEL', st(12, '#8a83b8')).setOrigin(0.5, 0));
+    h.track = add(this.add.text(W / 2, 100, '', st(13, '#8a83b8')).setOrigin(0.5));
     h.wave = add(this.add.text(W / 2, 26, '1', st(26, '#ff5fd2')).setOrigin(0.5, 0));
     add(this.add.text(W - 18, 12, 'BEST', st(12, '#8a83b8')).setOrigin(1, 0));
     h.hi = add(this.add.text(W - 18, 26, '0', st(26)).setOrigin(1, 0));
@@ -369,13 +730,19 @@ class Game extends Phaser.Scene {
       { x: W - 100, y: 82, r: 26, fn: () => this.toggleMute(), when: () => this.state !== 'title' },
       { x: W - 46, y: 82, r: 26, fn: () => this.togglePause(), when: () => this.state === 'play' },
       { x: W - 62, y: H - 54, r: 46, fn: () => this.bomb(), when: () => this.state === 'play' && !this.paused },
+      { x: W / 2 - 130, y: 650, r: 36, fn: () => this.pickLevel(-1), when: () => this.state === 'title' },
+      { x: W / 2 + 130, y: 650, r: 36, fn: () => this.pickLevel(1), when: () => this.state === 'title' },
+      { x: W / 2, y: H / 2 + 120, r: 70, fn: () => { this.togglePause(); this.levelEnd(); }, when: () => this.state === 'play' && this.paused },
     ];
   }
   buildTitle() {
     const c = this.titleUI = this.add.container(0, 0).setDepth(110);
     c.add(this.add.text(W / 2, 230, 'HIVE', st(84, '#ff5fd2')).setOrigin(0.5));
     c.add(this.add.text(W / 2, 306, 'OVERDRIVE', st(54, '#ffd166')).setOrigin(0.5));
-    c.add(this.add.text(W / 2, 362, 'Break the swarm. Grab the gems. Upgrade between waves.', st(16, '#8a83b8')).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 362, 'Every level has its own track. Upgrade between levels.', st(16, '#8a83b8')).setOrigin(0.5));
+    this.lvlText = this.add.text(W / 2, 650, '', st(22, '#ffd166')).setOrigin(0.5); c.add(this.lvlText);
+    this.lvlInfo = this.add.text(W / 2, 690, '', st(14, '#8a83b8')).setOrigin(0.5); c.add(this.lvlInfo);
+    this.pickLevel(0);
     ['drone', 'sniper', 'tank', 'kamikaze', 'splitter'].forEach((k, i) => {
       const im = this.add.image(W / 2 + (i - 2) * 84, 450, k); c.add(im);
       this.tweens.add({ targets: im, y: 440, duration: 900 + i * 90, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -384,7 +751,7 @@ class Game extends Phaser.Scene {
     this.tweens.add({ targets: go, alpha: 0.25, duration: 600, yoyo: true, repeat: -1 });
     const help = this.touch
       ? 'Drag anywhere to fly. Your guns fire on their own.\nTap the pink button for a nova bomb.'
-      : 'Arrow keys or WASD to fly. Your guns fire on their own.\nB: nova bomb   P: pause   M: sound';
+      : 'Arrow keys or WASD to fly. Your guns fire on their own.\nB: nova bomb   P: pause   M: sound   N: skip level (test)';
     c.add(this.add.text(W / 2, 830, help, { ...st(15, '#8a83b8'), align: 'center', lineSpacing: 6 }).setOrigin(0.5));
   }
   buildOverlays() {
@@ -392,6 +759,8 @@ class Game extends Phaser.Scene {
     this.pauseUI.add(this.add.rectangle(W / 2, H / 2, W, H, 0x05030f, 0.7));
     this.pauseUI.add(this.add.text(W / 2, H / 2 - 20, 'PAUSED', st(48, '#ffd166')).setOrigin(0.5));
     this.pauseUI.add(this.add.text(W / 2, H / 2 + 34, this.touch ? 'Tap to resume' : 'Press P or click to resume', st(16, '#8a83b8')).setOrigin(0.5));
+    this.pauseUI.add(this.add.rectangle(W / 2, H / 2 + 120, 220, 54, 0x120d33, 1).setStrokeStyle(2, 0x5ff2ff));
+    this.pauseUI.add(this.add.text(W / 2, H / 2 + 120, 'SKIP LEVEL (TEST)', st(16, '#5ff2ff')).setOrigin(0.5));
     this.overUI = this.add.container(0, 0).setDepth(190).setVisible(false);
     this.overUI.add(this.add.rectangle(W / 2, H / 2, W, 330, 0x05030f, 0.82));
     this.overUI.add(this.add.text(W / 2, H / 2 - 110, 'HULL LOST', st(52, '#ff4d6d')).setOrigin(0.5));
@@ -412,7 +781,7 @@ class Game extends Phaser.Scene {
   togglePause() {
     if (this.state !== 'play' || this.dead) return;
     this.paused = !this.paused; this.pauseUI.setVisible(this.paused);
-    Snd.music.on = !this.paused; if (!this.paused && Snd.ctx) Snd.music.next = Snd.ctx.currentTime + 0.05;
+    Mus.paused = this.paused; if (Snd.ctx) { if (this.paused) Snd.ctx.suspend(); else Snd.ctx.resume(); }
     this.drag = null;
   }
   toggleMute() { Snd.setMuted(!Snd.muted); this.hud.mute.setText(Snd.muted ? '×' : '♪'); }
@@ -421,43 +790,118 @@ class Game extends Phaser.Scene {
   newGame() {
     this.titleUI.setVisible(false); this.overUI.setVisible(false); this.hudC.setVisible(true);
     Object.assign(this, { state: 'play', score: 0, lives: 3, shield: 0, bombs: 2, power: 1, weapon: 'spread', credits: 0,
-      combo: 0, comboT: 0, wave: 1, invuln: 1, dead: false, paused: false, boss: null, fireT: 0, missT: 0.5, diveT: 3, waveRunning: false });
+      combo: 0, comboT: 0, wave: this.lvlSel, invuln: 1, dead: false, paused: false, boss: null, fireT: 0, missT: 0.5, diveT: 3, waveRunning: false });
     this.up = { rate: 0, missile: 0, magnet: 0 };
     this.enemies.forEach(e => e.destroy()); this.enemies = [];
     this.pShots.clear(); this.eShots.clear(); this.pickups.clear();
     this.player.setVisible(true).setPosition(W / 2, H - 220).setAlpha(1);
     this.target = { x: W / 2, y: H - 220 }; this.vel = { x: 0, y: 0 };
     this.thrust.start();
-    Snd.startMusic(); this.startWave();
+    this.startLevel();
   }
-  startWave() {
-    this.waveTime = 0; this.queue = this.buildWave(this.wave); this.waveRunning = true;
-    this.diveT = 3.5;
-    if (this.wave % 4 === 0) { this.banner('WARNING', 'The Broodmother is coming', '#ff4d6d'); Snd.play('warn'); }
-    else { this.banner('WAVE ' + this.wave, this.wave === 1 ? 'Hold the line' : null); Snd.play('wave'); }
+  pickLevel(d) {
+    this.lvlSel = Phaser.Math.Clamp(this.lvlSel + d, 1, 12);
+    const sg = makeSong(this.lvlSel);
+    this.lvlText.setText(`◀   START AT LEVEL ${this.lvlSel}   ▶`);
+    this.lvlInfo.setText(`"${sg.name}"  ·  ${sg.bpm} BPM  ·  ${sg.kit} drums${sg.boss ? '  ·  BOSS' : ''}`);
   }
-  buildWave(n) {
-    const q = [];
-    if (n % 4 === 0) {
-      for (let c = 0; c < 8; c++) q.push({ at: 0.3 + c * 0.12, kind: 'drone', col: c, row: 0, side: c < 4 ? 1 : -1, pat: 1 });
-      q.push({ at: 2.6, kind: 'boss' });
-      return q;
+  // Each level is one track: about 6 minutes, with intro, build, drops and breakdowns
+  startLevel() {
+    const song = makeSong(this.wave);
+    this.spawnQ = []; this.mus = null;
+    Mus.start(song).then(() => { if (Mus.song === song) Snd.play('wave', Mus.T0); });
+    this.banner('LEVEL ' + this.wave, `${song.name}  ·  ${song.bpm} BPM${song.boss ? '  ·  BOSS' : ''}`, song.boss ? '#ff4d6d' : '#ffd166');
+  }
+  levelEnd() {
+    if (this.state !== 'play' || this.dead) return;
+    this.enemies.forEach(e => e.destroy()); this.enemies = []; this.spawnQ = []; this.boss = null;
+    this.eShots.clear();
+    this.banner('LEVEL CLEAR', Mus.song ? `"${Mus.song.name}" complete` : null, '#5ff2ff');
+    this.state = 'clear';
+    this.time.delayedCall(1800, () => { this.state = 'play'; this.openShop(); });
+  }
+  // Called by the music scheduler about 0.1 s early: pick who fires on this 16th note and book their sound exactly on it
+  planFire(ev) {
+    if (this.state !== 'play' || this.dead || !Mus.song || Mus.song.hangar) return;
+    const s = ev.s, sec = ev.sec, acts = ev.fire = [];
+    if (this.boss && this.boss.state === 'boss' && !this.boss.dead) return this.planBoss(ev);
+    if (sec === 'break' || ev.pre) return;
+    const ready = this.enemies.filter(e => !e.dead && e.state === 'form' && e.y > 40);
+    if (!ready.length) return;
+    const diff = Math.min(2.6, 1 + (this.wave - 1) * 0.15), by = k => ready.filter(e => e.kind === k);
+    const take = (arr, n) => { const out = [], a = arr.slice(); while (a.length && out.length < n) out.push(a.splice(Math.floor(Math.random() * a.length), 1)[0]); return out; };
+    const cnt = x => Math.max(0, Math.floor(x * diff + Math.random()));
+    const book = (who, sound, fn) => { if (!who.length) return; Snd.play(sound, ev.t); for (const e of who) acts.push(() => { if (!e.dead && e.state === 'form') fn(e); }); };
+    const drop = sec === 'drop', peak = ev.peak;
+    if (sec === 'rise') {
+      if (ev.btd === 1) book(take(ready, 1), 'spiral', e => this.ring(e.x, e.y + 10, 3, 200, s * 0.45, 'orbB'));
+      else if (ev.btd === 2 ? s % 2 === 0 : s % 4 === 0) book(take(by('drone').length ? by('drone') : ready, 1), 'droneFire', e => this.enemyFire(e, true));
+      return;
     }
-    const rows = Math.min(2 + Math.floor((n + 1) / 2), 5);
-    let at = 0.5;
-    for (let r = 0; r < rows; r++) {
-      let k = 'drone';
-      if (r === 0 && n >= 2) k = 'sniper';
-      if (r === 1 && n >= 3) k = 'tank';
-      if (r === 2 && n >= 5) k = 'splitter';
-      if (r === 3 && n >= 6) k = 'sniper';
-      const side = r % 2 ? -1 : 1, pat = (r + n) % 2;
-      const cols = k === 'tank' ? [1, 3, 4, 6] : [0, 1, 2, 3, 4, 5, 6, 7];
-      cols.forEach((c, i) => q.push({ at: at + i * 0.13, kind: k, col: c, row: r, side, pat }));
-      at += cols.length * 0.13 + 0.7;
+    if (sec === 'outro') return;
+    if (s % 4 === 0 && (sec !== 'intro' || s === 0)) book(take(by('drone'), cnt(drop ? (peak ? 1.3 : 0.9) : 0.45)), 'droneFire', e => this.enemyFire(e, drop));   // drones on the kick
+    if ((s === 4 || s === 12) && (drop || sec === 'groove')) book(take(by('sniper'), cnt(drop ? 0.6 : 0.35)), 'snipe', e => this.enemyFire(e, true));        // snipers on the clap
+    if (s === 0 && ev.bar % 2 === 0 && sec !== 'intro') book(take(by('tank'), cnt(drop ? 0.8 : 0.4)), 'tankFire', e => this.enemyFire(e, false));          // tanks on the downbeat
+    if (s % 4 === 2 && drop) book(take(by('splitter'), cnt(peak ? 0.6 : 0.35)), 'splitFire', e => this.enemyFire(e, false));                               // splitters on the offbeat
+  }
+  planBoss(ev) {
+    const e = this.boss, s = ev.s, acts = ev.fire;
+    const book = (sound, fn) => { Snd.play(sound, ev.t); acts.push(() => { if (!e.dead && this.boss === e && !this.dead) fn(); }); };
+    if (e.phase === 1) {
+      if (s === 0) book('ringFire', () => this.ring(e.x, e.y + 36, 14, 190, e.t, 'orbP'));
+      if (s === 8) book('snipe', () => this.fan(e.x, e.y + 50, 5, 0.5, 300, 'orbY'));
+    } else if (e.phase === 2) {
+      if (s < 12) book('spiral', () => { e.ang += 0.42; for (let k = 0; k < 3; k++) this.eShot(e.x, e.y + 36, e.ang + k * Math.PI * 2 / 3, 210, 'orbB'); });
+      if (s === 0 && ev.bar % 2 === 0) book('ringFire', () => this.ring(e.x, e.y + 36, 20, 160, 0, 'orbP'));
+    } else {
+      book('spiral', () => { e.ang -= 0.35; for (let k = 0; k < 4; k++) this.eShot(e.x, e.y + 36, e.ang + k * Math.PI / 2, 240, 'orbB'); });
+      if (s === 0 || s === 8) book('snipe', () => this.fan(e.x, e.y + 50, 7, 0.8, 340, 'orbY'));
+      if (s === 0 && ev.bar % 2 === 0) acts.push(() => { if (!e.dead && !this.dead) { this.spawn({ kind: 'kamikaze' }); this.spawn({ kind: 'kamikaze' }); } });
     }
-    if (n >= 3) { const cnt = 2 + n, gap = 2.6 - Math.min(1.4, n * 0.1); for (let i = 0; i < cnt; i++) q.push({ at: at + 1.5 + i * gap, kind: 'kamikaze' }); }
-    return q.sort((a, b) => a.at - b.at);
+  }
+  // Runs exactly when each 16th note is heard
+  musicStep(ev) {
+    this.mus = ev;
+    if (ev.s % 4 === 0 && ev.sec !== 'break' && !ev.pre && Mus.song && !Mus.song.hangar) this.beatPulse = 1;
+    if (this.state !== 'play') return;
+    if (ev.fire) ev.fire.forEach(f => f());
+    if (this.dead) return;
+    if (ev.drop0) { this.flash(0.16); this.cameras.main.shake(140, 0.004); }
+    if (ev.s === 0) this.levelBar(ev);
+    if (ev.s % 8 === 0 && (ev.sec === 'drop' || ev.sec === 'groove' || ev.sec === 'boss')) {                // dives launch on the beat
+      const chance = (ev.sec === 'drop' ? 0.45 : 0.25) * Math.min(2, 1 + (this.wave - 1) * 0.12) * (ev.peak ? 1.4 : 1);
+      if (Math.random() < chance) {
+        const c = this.enemies.filter(e => !e.dead && e.state === 'form' && e.y > 0 && (e.kind === 'drone' || e.kind === 'splitter' || (e.kind === 'sniper' && this.wave >= 5)));
+        if (c.length) this.startDive(Phaser.Utils.Array.GetRandom(c));
+      }
+    }
+  }
+  // First beat of each bar: swarms on 4-bar phrases, kamikazes in build-ups, the boss on the warning build
+  levelBar(ev) {
+    const sec = ev.sec, L = this.wave, song = Mus.song;
+    if (!song || song.hangar) return;
+    if (song.boss) {
+      if (ev.bar === 0) this.squad(0, 'drone', ev);
+      if (ev.bar === 4 && L >= 8) this.squad(1, 'sniper', ev);
+      if (ev.bar === 8) { this.banner('WARNING', 'The Broodmother is coming', '#ff4d6d'); this.spawnBoss(); }
+      return;
+    }
+    if (sec === 'outro') { if (ev.i === 0) this.enemies.forEach(e => { if (!e.dead && e.state === 'form') this.startDive(e, true); }); return; }
+    if (sec === 'break') return;
+    if (sec === 'rise') { if (ev.i % 2 === 0) for (let k = 0; k < Math.min(4, 1 + Math.floor(L / 3)); k++) this.spawnQ.push({ beat: ev.bar * 4 + k, kind: 'kamikaze' }); return; }
+    if (ev.i % (sec === 'intro' ? 8 : 4) !== 0) return;
+    const rows = ev.peak || (sec === 'drop' && L >= 5) ? 2 : 1;
+    for (let r = 0; r < rows; r++) this.squad(null, null, ev, r * 4);
+  }
+  squad(row, kind, ev, delay = 0) {
+    const used = new Set(this.enemies.filter(e => !e.dead && e.row !== undefined && (e.state === 'form' || e.state === 'enter')).map(e => e.row));
+    this.spawnQ.forEach(q => q.row !== undefined && used.add(q.row));
+    if (row === null) { const free = [0, 1, 2, 3, 4].filter(r => !used.has(r)); if (!free.length || this.enemies.length > 44) return; row = free[0]; }
+    const L = this.wave;
+    if (!kind) { const pool = ['drone', 'drone']; if (L >= 2) pool.push('sniper'); if (L >= 3) pool.push('tank'); if (L >= 5) pool.push('splitter', 'splitter'); kind = Phaser.Utils.Array.GetRandom(pool); }
+    const side = Math.random() < 0.5 ? 1 : -1, pat = Math.floor(Math.random() * 2);
+    const cols = kind === 'tank' ? [1, 3, 4, 6] : L === 1 && ev.sec === 'intro' ? [1, 2, 3, 4, 5, 6] : [0, 1, 2, 3, 4, 5, 6, 7];
+    cols.forEach((c, i) => this.spawnQ.push({ beat: ev.bar * 4 + delay + i * 0.5, kind, col: c, row, side, pat }));     // members arrive half a beat apart
   }
   get waveF() { return 1 + (this.wave - 1) * 0.1; }
   mult() { return 1 + Math.min(7, Math.floor(this.combo / 8)); }
@@ -467,6 +911,7 @@ class Game extends Phaser.Scene {
     this.pickups.each(p => { if (p.kind === 'gem') this.credits++; this.pickups.kill(p); });
     this.eShots.clear(); this.pShots.clear();
     this.state = 'shop'; this.drag = null; this.buildShop();
+    Mus.start(hangarSong(this.wave));
   }
   shopItems() {
     const u = this.up;
@@ -483,7 +928,7 @@ class Game extends Phaser.Scene {
     if (this.shopUI) this.shopUI.destroy();
     const c = this.shopUI = this.add.container(0, 0).setDepth(200);
     c.add(this.add.rectangle(W / 2, H / 2, W, H, 0x05030f, 0.88).setInteractive());
-    c.add(this.add.text(W / 2, 110, `WAVE ${this.wave} CLEARED`, st(34, '#ffd166')).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 110, `LEVEL ${this.wave} CLEARED`, st(34, '#ffd166')).setOrigin(0.5));
     c.add(this.add.text(W / 2, 156, 'HANGAR: spend gems on upgrades', st(16, '#8a83b8')).setOrigin(0.5));
     c.add(this.add.text(W / 2, 200, `◆ ${this.credits} gems`, st(26, '#5ff2ff')).setOrigin(0.5));
     this.shopItems().forEach((it, i) => {
@@ -504,18 +949,19 @@ class Game extends Phaser.Scene {
     const btn = this.add.rectangle(W / 2, 836, 340, 70, 0xffd166, 1).setInteractive({ useHandCursor: true });
     btn.on('pointerdown', () => this.closeShop());
     c.add(btn);
-    c.add(this.add.text(W / 2, 836, `LAUNCH WAVE ${this.wave + 1}`, st(24, '#05030f')).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 836, `LAUNCH LEVEL ${this.wave + 1}`, st(24, '#05030f')).setOrigin(0.5));
+    { const nx = makeSong(this.wave + 1); c.add(this.add.text(W / 2, 784, `Next: "${nx.name}"  ·  ${nx.bpm} BPM${nx.boss ? '  ·  BOSS' : ''}`, st(15, nx.boss ? '#ff4d6d' : '#ffd166')).setOrigin(0.5)); }
     c.add(this.add.text(W / 2, 892, this.touch ? 'Tap an upgrade to buy it' : 'Click an upgrade to buy it. Space launches', st(13, '#8a83b8')).setOrigin(0.5));
   }
   closeShop() {
     if (this.state !== 'shop') return;
     this.shopUI.destroy(); this.shopUI = null;
-    this.state = 'play'; this.wave++; this.invuln = 1; this.startWave();
+    this.state = 'play'; this.wave++; this.invuln = 1; this.startLevel();
   }
   gameOver() {
-    this.state = 'over'; this.overAt = this.time.now; Snd.music.on = false;
+    this.state = 'over'; this.overAt = this.time.now; Mus.stop();
     const best = this.score > this.hi; if (best) { this.hi = this.score; try { localStorage.setItem('hive-overdrive-hi', this.hi); } catch (e) {} }
-    this.overText.setText(`SCORE  ${this.score.toLocaleString()}\nREACHED WAVE ${this.wave}\n${best ? 'NEW BEST!' : 'BEST  ' + this.hi.toLocaleString()}`);
+    this.overText.setText(`SCORE  ${this.score.toLocaleString()}\nREACHED LEVEL ${this.wave}\n${best ? 'NEW BEST!' : 'BEST  ' + this.hi.toLocaleString()}`);
     this.overUI.setVisible(true);
   }
 
@@ -592,8 +1038,8 @@ class Game extends Phaser.Scene {
 
   // ---------- enemies ----------
   slot(c, r) {
-    const t = this.t;
-    return { x: W / 2 + (c - 3.5) * 58 * (1 + 0.05 * Math.sin(t * 1.2)) + Math.sin(t * 0.6) * 34, y: 160 + r * 56 + Math.sin(t * 1.4 + c * 0.6) * 6 };
+    const b = Mus.on ? Mus.beat() : this.t * 2, hop = Mus.on ? -6 * Math.pow(1 - (b - Math.floor(b)), 6) : 0;
+    return { x: W / 2 + (c - 3.5) * 58 * (1 + 0.05 * Math.sin(b * Math.PI / 4)) + Math.sin(b * Math.PI / 8) * 34, y: 160 + r * 56 + Math.sin(b * Math.PI / 2 + c * 0.6) * 5 + hop };
   }
   makeEntry(side, pat, end) {
     const m = x => side > 0 ? x : W - x;
@@ -604,12 +1050,13 @@ class Game extends Phaser.Scene {
   }
   spawn(q) {
     if (q.kind === 'boss') return this.spawnBoss();
-    const s = ENEMY[q.kind], hpScale = 1 + (this.wave - 1) * 0.07;
+    const s = ENEMY[q.kind], hpScale = 1 + (this.wave - 1) * 0.12;
     const e = this.add.image(-100, -100, q.kind).setDepth(10);
     Object.assign(e, { kind: q.kind, hp: s.hp * hpScale, rx: s.r, ry: s.r, t: 0, flash: -1, fireT: s.fire * (0.5 + Math.random()), seed: Math.random() * 6 });
     if (q.col !== undefined) {
       e.col = q.col; e.row = q.row; e.state = 'enter';
-      e.path = this.makeEntry(q.side, q.pat, this.slot(q.col, q.row)); e.plen = e.path.getLength(); e.pt = 0; e.speed = 380;
+      e.path = this.makeEntry(q.side, q.pat, this.slot(q.col, q.row)); e.plen = e.path.getLength(); e.pt = 0;
+      e.speed = Mus.on ? e.plen / (6 * Mus.step * 4) : 380;                    // fly-in takes exactly 6 beats
       e.path.getPoint(0, V); e.setPosition(V.x, V.y);
     } else if (q.kind === 'kamikaze') {
       e.state = 'kami'; e.setPosition(rand(40, W - 40), -30); e.vx = 0; e.vy = 140;
@@ -628,11 +1075,11 @@ class Game extends Phaser.Scene {
     Object.assign(e, { kind: 'boss', hp, maxHp: hp, rx: 92, ry: 46, t: 0, flash: -1, state: 'bossIn', phase: 1, a: 2, b: 3, c: 3, ang: 0, spin: 0 });
     this.enemies.push(e); this.boss = e;
   }
-  startDive(e) {
+  startDive(e, exit = false) {
     const p = this.player, s = e.x < W / 2 ? 1 : -1;
-    Object.assign(e, { state: 'dive', shot: false, pt: 0, speed: 430 });
+    Object.assign(e, { state: 'dive', shot: false, pt: 0, speed: 430, exit });
     e.path = new Phaser.Curves.Spline([V2(e.x, e.y), V2(e.x + s * 80, e.y + 70), V2(p.x + s * 60, p.y - 200), V2(p.x - s * 40, p.y + 20), V2(p.x - s * 150, H + 80)]);
-    e.plen = e.path.getLength();
+    e.plen = e.path.getLength(); if (Mus.on) e.speed = e.plen / (5 * Mus.step * 4);   // a dive lasts 5 beats
     Snd.play('dive');
   }
   aim(x, y) { return Math.atan2(this.player.y - y, this.player.x - x); }
@@ -648,33 +1095,20 @@ class Game extends Phaser.Scene {
     const a = this.aim(e.x, e.y), D = Math.PI / 2;
     switch (e.kind) {
       case 'drone': this.eShot(e.x, e.y + 14, aimed ? a : D, 250, 'orbY'); break;
-      case 'sniper': this.eShot(e.x, e.y + 18, a, 380, 'needle'); Snd.play('snipe'); break;
-      case 'tank': for (let i = 0; i < 5; i++) this.eShot(e.x, e.y + 24, D + (i - 2) * 0.22, 220, 'orbP'); Snd.play('tankFire'); break;
+      case 'sniper': this.eShot(e.x, e.y + 18, a, 380, 'needle'); break;
+      case 'tank': for (let i = 0; i < 5; i++) this.eShot(e.x, e.y + 24, D + (i - 2) * 0.22, 220, 'orbP'); break;
       case 'splitter': this.eShot(e.x - 8, e.y + 14, D - 0.25, 240, 'orbY'); this.eShot(e.x + 8, e.y + 14, D + 0.25, 240, 'orbY'); break;
     }
   }
   updateBoss(e, dt) {
-    if (e.state === 'bossIn') { e.y += (190 - e.y) * Math.min(1, dt * 1.5); if (Math.abs(e.y - 190) < 4) e.state = 'boss'; return; }
-    e.x = W / 2 + Math.sin(e.t * 0.55) * 150; e.y = 190 + Math.sin(e.t * 1.1) * 18;
+    const mb = Mus.on ? Mus.beat() : e.t * 2;
+    if (e.state === 'bossIn') { e.y += (190 - e.y) * Math.min(1, dt * 0.8); if ((Mus.on && mb >= 64) || e.t > 12) e.state = 'boss'; return; }   // fight starts on the drop (bar 17)
+    e.x = W / 2 + Math.sin(mb * Math.PI / 8) * 150; e.y = 190 + Math.sin(mb * Math.PI / 2) * 18;
     const frac = e.hp / e.maxHp, ph = frac > 0.66 ? 1 : frac > 0.33 ? 2 : 3;
     if (ph !== e.phase) {
-      e.phase = ph; this.cameras.main.shake(350, 0.012); this.flash(0.35); Snd.play('phase');
+      e.phase = ph; Mus.bossPhase = ph; this.cameras.main.shake(350, 0.012); this.flash(0.35); Snd.play('phase', Mus.on ? Mus.nextGrid(4) : 0);
       this.eShots.each(b => { this.hitFx.explode(1, b.x, b.y); this.eShots.kill(b); });
       this.popup(e.x, e.y + 70, ph === 2 ? 'ENRAGED' : 'FRENZY', '#ff4d6d', 24);
-    }
-    if (this.dead) return;
-    e.a -= dt; e.b -= dt; e.c -= dt; e.spin += dt;
-    const bx = e.x, by = e.y + 36;
-    if (ph === 1) {
-      if (e.a <= 0) { e.a = 1.5; this.ring(bx, by, 14, 190, e.t, 'orbP'); }
-      if (e.b <= 0) { e.b = 2.1; this.fan(bx, by + 14, 5, 0.5, 300, 'orbY'); }
-    } else if (ph === 2) {
-      if (e.spin % 4 < 2.8 && e.a <= 0) { e.a = 0.07; e.ang += 0.32; for (let k = 0; k < 3; k++) this.eShot(bx, by, e.ang + k * Math.PI * 2 / 3, 210, 'orbB'); }
-      if (e.b <= 0) { e.b = 2.4; this.ring(bx, by, 20, 160, 0, 'orbP'); }
-    } else {
-      if (e.a <= 0) { e.a = 0.08; e.ang -= 0.27; for (let k = 0; k < 4; k++) this.eShot(bx, by, e.ang + k * Math.PI / 2, 240, 'orbB'); }
-      if (e.b <= 0) { e.b = 1.6; this.fan(bx, by + 14, 7, 0.8, 340, 'orbY'); }
-      if (e.c <= 0) { e.c = 3; this.spawn({ kind: 'kamikaze' }); this.spawn({ kind: 'kamikaze' }); }
     }
   }
   damage(e, d, x, y) {
@@ -692,11 +1126,13 @@ class Game extends Phaser.Scene {
     if (e.kind === 'boss') {
       const bx = e.x, by = e.y; this.boss = null;
       const pts = (5000 + this.wave * 500) * m; this.addScore(pts); this.popup(bx, by, '+' + pts.toLocaleString(), '#ffd166', 30);
-      for (let i = 0; i < 9; i++) this.time.delayedCall(i * 140, () => {
-        const x = bx + rand(-90, 90), y = by + rand(-45, 45);
-        this.explode(x, y, [0xff5fd2, 0xffd166, 0x5ff2ff][i % 3], 34); this.shock(x, y, 0xffffff, 1.6); Snd.play('boom');
-      });
-      Snd.play('bigboom'); this.cameras.main.shake(1200, 0.02); this.flash(0.7); this.hitStop = 0.12;
+      Mus.bossDeadBar = Math.floor(Mus.beat() / 4) + 1; Mus.bossPhase = 0;
+      const g0 = Mus.on ? Mus.nextGrid() : 0, gap = Mus.on ? Mus.step * 2 : 0.14, lag = Mus.on ? Math.max(0, g0 - Snd.ctx.currentTime) : 0;
+      for (let i = 0; i < 9; i++) {
+        if (Mus.on) Snd.play('boom', g0 + (i + 1) * gap);
+        this.time.delayedCall((lag + (i + 1) * gap) * 1000, () => { const x = bx + rand(-90, 90), y = by + rand(-45, 45); this.explode(x, y, [0xff5fd2, 0xffd166, 0x5ff2ff][i % 3], 34); this.shock(x, y, 0xffffff, 1.6); });
+      }
+      Snd.play('bigboom', g0); this.cameras.main.shake(1200, 0.02); this.flash(0.7); this.hitStop = 0.12;
       this.eShots.each(b => { this.hitFx.explode(2, b.x, b.y); this.addScore(10); this.eShots.kill(b); });
       for (let i = 0; i < 50; i++) this.drop(bx + rand(-60, 60), by + rand(-30, 30), 'gem');
       ['P', 'H', 'B'].forEach((k, i) => this.drop(bx - 50 + i * 50, by, k));
@@ -705,7 +1141,7 @@ class Game extends Phaser.Scene {
     const pts = s.score * m; this.addScore(pts);
     const big = e.kind === 'tank';
     this.explode(e.x, e.y, col, big ? 40 : 22); this.shock(e.x, e.y, col, big ? 1.6 : 0.9);
-    Snd.play(big ? 'bigboom' : 'boom');
+    Snd.play(big ? 'bigboom' : 'boom', Mus.on ? Mus.nextGrid() : 0);
     if (big) { this.cameras.main.shake(150, 0.008); this.hitStop = 0.04; }
     if (big || m > 1) this.popup(e.x, e.y - 10, '+' + pts, m > 1 ? '#ffd166' : '#ece8ff', big ? 20 : 15);
     for (let i = 0; i < s.gems; i++) this.drop(e.x, e.y, 'gem');
@@ -764,9 +1200,13 @@ class Game extends Phaser.Scene {
   // ---------- main loop ----------
   update(time, delta) {
     const dt = Math.min(0.05, delta / 1000);
-    Snd.tickMusic();
+    Mus.tick();
     if (this.paused) return;
     this.t += dt;
+    // music events run at the moment they are heard
+    const heard = Mus.heard();
+    while (Mus.q.length && Mus.q[0].t <= heard) { const e = Mus.q.shift(); if (e.kind === 'end') { if (this.state === 'play') this.levelEnd(); } else this.musicStep(e); }
+    this.beatPulse = Math.max(0, this.beatPulse - dt * 5); this.pulseRect.setAlpha(this.beatPulse * 0.045);
     const sp = this.state === 'play' ? 1 : 0.45;
     this.bgFar.tilePositionY -= 25 * dt * sp; this.neb.tilePositionY -= 45 * dt * sp; this.bgNear.tilePositionY -= 110 * dt * sp;
     const par = (this.player.x - W / 2) * 0.04; this.bgNear.tilePositionX = par; this.neb.tilePositionX = par * 0.4;
@@ -783,7 +1223,6 @@ class Game extends Phaser.Scene {
 
   updatePlay(dt) {
     const p = this.player, k = this.keys;
-    Snd.music.intensity = this.boss ? 2 : this.wave >= 3 ? 1 : 0;
 
     // ---- movement: keyboard has acceleration and drag, touch drags a smoothed target
     if (!this.dead) {
@@ -823,18 +1262,10 @@ class Game extends Phaser.Scene {
       if (b.y < -40 || b.y > H + 40 || b.x < -40 || b.x > W + 40) this.pShots.kill(b);
     });
 
-    // ---- spawn queue and dives
-    this.waveTime += dt;
-    while (this.queue.length && this.queue[0].at <= this.waveTime) this.spawn(this.queue.shift());
-    this.diveT -= dt;
-    if (this.diveT <= 0) {
-      this.diveT = Math.max(0.8, 3.2 - this.wave * 0.22) * rand(0.7, 1.3);
-      const c = this.enemies.filter(e => !e.dead && e.state === 'form' && e.y > 0 && (e.kind === 'drone' || e.kind === 'splitter' || (e.kind === 'sniper' && this.wave >= 5)));
-      if (c.length && !this.dead) this.startDive(Phaser.Utils.Array.GetRandom(c));
-    }
+    // ---- spawns, timed in beats
+    if (Mus.on && this.spawnQ.length) { const nb = Mus.beat(); this.spawnQ = this.spawnQ.filter(q => { if (q.beat <= nb) { this.spawn(q); return false; } return true; }); }
 
     // ---- enemies
-    const wf = this.waveF;
     for (const e of this.enemies) {
       if (e.dead) continue;
       e.t += dt;
@@ -844,7 +1275,8 @@ class Game extends Phaser.Scene {
           e.pt += dt * e.speed / e.plen; const u = Math.min(1, e.pt);
           e.path.getPoint(u, V); e.x = V.x; e.y = V.y;
           e.path.getTangent(u, V); e.rotation = Math.atan2(V.y, V.x) - Math.PI / 2;
-          if (e.state === 'dive' && !e.shot && u > 0.3) { e.shot = true; this.enemyFire(e, true); }
+          if (e.state === 'dive' && !e.shot && u > 0.3 && !e.exit) { e.shot = true; this.enemyFire(e, true); Snd.play('droneFire'); }
+          if (u >= 1 && e.exit) { e.gone = true; break; }
           if (u >= 1) { if (e.state === 'dive') { const s = this.slot(e.col, e.row); e.x = s.x; e.y = -50; } e.state = 'form'; }
           break;
         }
@@ -852,7 +1284,7 @@ class Game extends Phaser.Scene {
           const s = this.slot(e.col, e.row), f = Math.min(1, dt * 4);
           e.x += (s.x - e.x) * f; e.y += (s.y - e.y) * f;
           e.rotation = Phaser.Math.Angle.Wrap(e.rotation) * (1 - Math.min(1, dt * 8));
-          if (e.y > 40) { e.fireT -= dt * wf; if (e.fireT <= 0) { e.fireT = ENEMY[e.kind].fire * rand(0.6, 1.5); this.enemyFire(e); } }
+          e.setScale(1 + 0.08 * this.beatPulse);
           break;
         }
         case 'kami': {
@@ -915,10 +1347,6 @@ class Game extends Phaser.Scene {
     // ---- cleanup and wave end
     this.enemies = this.enemies.filter(e => { if (e.dead || e.gone) { e.destroy(); return false; } return true; });
     if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; }
-    if (this.waveRunning && !this.queue.length && !this.enemies.length && !this.dead) {
-      this.waveRunning = false;
-      this.time.delayedCall(1600, () => this.openShop());
-    }
   }
 
   updateHUD() {
@@ -932,6 +1360,12 @@ class Game extends Phaser.Scene {
     h.lives.forEach((im, i) => im.setVisible(i < this.lives));
     h.shield.setText(this.shield ? `SHIELD ×${this.shield}` : '');
     h.bombs.setText(String(this.bombs)); h.bombBtn.setAlpha(this.bombs ? 1 : 0.35);
+    const sg = Mus.song, ev = this.mus, pg = this.progBar; pg.clear();
+    if (sg && !sg.hangar && this.state === 'play') {
+      const lab = { intro: 'INTRO', groove: 'GROOVE', drop: 'DROP', break: 'BREAKDOWN', rise: 'BUILD-UP', outro: 'OUTRO', boss: 'BOSS FIGHT' }[ev && ev.sec] || '';
+      h.track.setText(`${sg.name.toUpperCase()}  ·  ${sg.bpm} BPM  ·  ${lab}`);
+      if (!sg.boss) { const f = Phaser.Math.Clamp(Mus.beat() / 4 / NORMAL_PLAN.length, 0, 1); pg.fillStyle(0x2a2166, 1).fillRect(130, 114, W - 260, 4); pg.fillStyle(0x5ff2ff, 1).fillRect(130, 114, (W - 260) * f, 4); }
+    } else h.track.setText('');
     const g = this.bossBar; g.clear();
     if (this.boss && !this.boss.dead) {
       const f = Math.max(0, this.boss.hp / this.boss.maxHp);
