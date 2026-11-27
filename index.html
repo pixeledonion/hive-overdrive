@@ -581,11 +581,12 @@ function makeTextures(s) {
   const ship = (c, sc) => {
     c.save(); c.scale(sc, sc);
     const body = [[28, 2], [33, 16], [36, 30], [52, 44], [54, 54], [38, 50], [34, 58], [22, 58], [18, 50], [2, 54], [4, 44], [20, 30], [23, 16]];
-    const g = c.createLinearGradient(0, 0, 0, 60); g.addColorStop(0, '#f4f1ff'); g.addColorStop(0.6, '#9aa6d8'); g.addColorStop(1, '#3b3f7a');
-    poly(c, body, g, '#ffd166', 2, 8);
+    // "Ice" colour scheme: frosted white body, cyan outline, electric-blue wingtips and cockpit
+    const g = c.createLinearGradient(0, 0, 0, 60); g.addColorStop(0, '#ffffff'); g.addColorStop(0.6, '#cfeaff'); g.addColorStop(1, '#6f9bd6');
+    poly(c, body, g, '#5ff2ff', 2, 8);
     const wing = [[44, 44], [52, 46], [53, 52], [44, 50]];
-    poly(c, wing, '#ff5fd2'); poly(c, mirror(wing, 56), '#ff5fd2');
-    c.save(); c.shadowColor = '#5ff2ff'; c.shadowBlur = 10; c.fillStyle = '#5ff2ff'; c.beginPath(); c.ellipse(28, 27, 4, 9, 0, 0, Math.PI * 2); c.fill(); c.restore();
+    poly(c, wing, '#3d7dff'); poly(c, mirror(wing, 56), '#3d7dff');
+    c.save(); c.shadowColor = '#3d7dff'; c.shadowBlur = 10; c.fillStyle = '#3d7dff'; c.beginPath(); c.ellipse(28, 27, 4, 9, 0, 0, Math.PI * 2); c.fill(); c.restore();
     c.restore();
   };
   T('ship', 56, 64, c => ship(c, 1));
@@ -720,11 +721,11 @@ class Game extends Phaser.Scene {
     this.enemies = []; this.queue = []; this.fx = {};
 
     this.player = this.add.image(W / 2, H - 260, 'ship').setDepth(20);
-    try { if (this.player.preFX) this.player.preFX.addGlow(0xffd166, 2, 0, false, 0.1, 10); } catch (e) {}
+    try { if (this.player.preFX) this.player.preFX.addGlow(0x5ff2ff, 2, 0, false, 0.1, 10); } catch (e) {}
     this.bubble = this.add.image(0, 0, 'bubble').setDepth(21).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     this.thrust = this.add.particles(0, 0, 'spark', {
       speedY: { min: 160, max: 280 }, speedX: { min: -25, max: 25 }, lifespan: { min: 120, max: 260 },
-      scale: { start: 0.75, end: 0 }, alpha: { start: 0.9, end: 0 }, tint: [0xffd166, 0xff8a3d, 0xff5fd2],
+      scale: { start: 0.75, end: 0 }, alpha: { start: 0.9, end: 0 }, tint: [0xffffff, 0x5ff2ff, 0x3d7dff],
       blendMode: 'ADD', frequency: 14, quantity: 2,
     }).setDepth(19);
     this.thrust.startFollow(this.player, 0, 28);
@@ -1323,7 +1324,7 @@ class Game extends Phaser.Scene {
       this.shock(p.x, p.y, 0x5ff2ff, 1.6); this.cameras.main.shake(120, 0.006); return;
     }
     this.lives--; this.combo = 0; this.power = Math.max(1, this.power - 1); this.pcharge = 0;
-    this.explode(p.x, p.y, 0xffd166, 50); this.shock(p.x, p.y, 0xffd166, 2.6);
+    this.explode(p.x, p.y, 0x5ff2ff, 50); this.shock(p.x, p.y, 0x5ff2ff, 2.6);
     Snd.play('die'); this.cameras.main.shake(400, 0.02); this.hitStop = 0.12; this.flash(0.3);
     this.eShots.each(b => this.eShots.kill(b));
     if (this.lives <= 0) {
