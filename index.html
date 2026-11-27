@@ -52,7 +52,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const V = new Phaser.Math.Vector2();
 const V2 = (x, y) => new Phaser.Math.Vector2(x, y);
 
-const COLORS = { drone: 0x5ff2ff, sniper: 0xff5fd2, tank: 0xffb84d, kamikaze: 0xff4d6d, splitter: 0xb6ff5f, mini: 0xd8ff8a, boss: 0xff5fd2 };
+const COLORS = { drone: 0x5ff2ff, sniper: 0xff5fd2, tank: 0xffb84d, kamikaze: 0xff4d6d, splitter: 0xb6ff5f, mini: 0xd8ff8a, boss: 0xff5fd2, bwing: 0x5ff2ff, bjaw: 0xff5fd2, bpod: 0xffb84d };
 const ENEMY = {
   drone:    { hp: 2,  score: 100, gems: 2, fire: 5.5, r: 18 },
   sniper:   { hp: 3,  score: 150, gems: 3, fire: 3.2, r: 16 },
@@ -60,6 +60,9 @@ const ENEMY = {
   kamikaze: { hp: 4,  score: 150, gems: 2, fire: 0,   r: 15 },
   splitter: { hp: 4,  score: 200, gems: 3, fire: 5,   r: 20 },
   mini:     { hp: 1,  score: 50,  gems: 1, fire: 0,   r: 10 },
+  bwing:    { hp: 36, score: 800, gems: 8, fire: 2.6, r: 30 },
+  bjaw:     { hp: 28, score: 700, gems: 6, fire: 1.9, r: 20 },
+  bpod:     { hp: 20, score: 500, gems: 5, fire: 3.2, r: 14 },
 };
 const PU = {
   P: { rgb: '255,209,102', hex: '#ffd166' }, S: { rgb: '255,138,61', hex: '#ff8a3d' },
@@ -259,32 +262,42 @@ const Snd = {
 // ---------- songs ----------
 const NAME_A = ['Amber', 'Neon', 'Velvet', 'Solar', 'Crystal', 'Midnight', 'Electric', 'Golden', 'Phantom', 'Liquid', 'Silver', 'Ultra', 'Hollow', 'Prism'];
 const NAME_B = ['Hive', 'Swarm', 'Nectar', 'Drone', 'Comb', 'Pulse', 'Sting', 'Queen', 'Wings', 'Pollen', 'Honey', 'Signal', 'Colony', 'Larva'];
+// Each level rotates through a 90s style and a new key, so neighbouring levels never sound alike
+const STYLES = [
+  { style: 'Progressive House', kit: '808', bass: 'offbeat', lead: 'stab', scale: 'dorian', acid: false },
+  { style: 'Trance', kit: '909', bass: 'rolling', lead: 'gate', scale: 'minor', acid: false },
+  { style: 'Acid Trance', kit: '909', bass: 'rolling', lead: 'arp', scale: 'minor', acid: true },
+  { style: 'Deep Progressive', kit: '808', bass: 'rolling', lead: 'gate', scale: 'dorian', acid: false },
+  { style: 'Goa', kit: '909', bass: 'offbeat', lead: 'arp', scale: 'phrygian', acid: true },
+  { style: 'Piano House', kit: '808', bass: 'offbeat', lead: 'stab', scale: 'minor', acid: false },
+];
+const KEYS = [33, 38, 36, 40, 35, 37, 34, 39];   // A, D, C, E, B, C#, A#, D# (bass octave)
 function makeSong(level) {
-  const R = rng(level * 7919 + 1234);
+  const R = rng(level * 7919 + 1234), ST = STYLES[(level - 1) % STYLES.length];
   const pick = a => a[Math.floor(R() * a.length)], mask = (p) => Array.from({ length: 16 }, () => R() < p);
   // early levels are slower (progressive house) and each level gets a little faster (into trance)
   const bpm = Math.min(140, 122 + (level - 1) * 3);
-  const scaleName = pick(['minor', 'minor', 'dorian']);
+  const scaleName = ST.scale;
   const prog = pick([[0, 5, 2, 6], [0, 3, 5, 4], [0, 6, 5, 6], [0, 5, 3, 4], [0, 2, 5, 6], [0, 3, 6, 4]]);
   const acidPat = () => Array.from({ length: 16 }, (_, i) => ({ on: i % 4 === 0 || R() < 0.55, deg: pick([0, 0, 0, 7, 3, 5, -2, 2]), acc: R() < 0.3, slide: R() < 0.25 }));
   const melody = []; for (let i = 0; i < 32; i++) melody.push(i % 4 === 0 || R() < 0.3 ? pick([0, 2, 4, 4, 7, 6, 5, 9]) : -1);
   const song = {
     level, bpm, scale: SCALES[scaleName], scaleName, prog,
-    root: 33 + Math.floor(R() * 8),                                   // bass key: A1 to E2
-    kit: level % 2 ? '808' : '909',
+    root: KEYS[(level - 1) % KEYS.length], style: ST.style,
+    kit: ST.kit,
     kickRate: 0.96 + R() * 0.08,
-    bass: level === 1 ? 'offbeat' : pick(['offbeat', 'rolling', 'rolling']),
-    lead: pick(['stab', 'gate', 'stab', 'gate', 'arp']),
+    bass: ST.bass,
+    lead: ST.lead,
     arp: Array.from({ length: 16 }, () => Math.floor(R() * 6)),
     stabs: pick([[0, 3, 6, 10, 12], [2, 6, 10, 14], [0, 6, 8, 14], [3, 6, 11, 14]]),
     gate: pick([[1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0], [1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 1], [1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1]]),
     acid: acidPat(), melody, perc: { name: pick(['cow', 'rim', 'clave', 'cow', 'tomM']), mask: mask(0.22) }, ghost: mask(0.18),
-    acidInDrops: R() < 0.5,
+    acidInDrops: ST.acid,
     name: `${pick(NAME_A)} ${pick(NAME_B)}`,
   };
   // every level ends in a boss fight: harder, faster techno in the same key
   song.next = {
-    ...song, isBoss: true, next: null, name: 'Broodmother',
+    ...song, isBoss: true, next: null, name: 'Broodmother', style: 'Techno',
     bpm: Math.min(158, bpm + 14), kit: '909', bass: 'acid', lead: 'hoover', kickRate: 1,
     scale: SCALES[pick(['phrygian', 'minor'])], prog: pick([[0, 0, 5, 6], [0, 1, 0, 6], [0, 0, 3, 1]]),
     acid: acidPat(), perc: { name: pick(['tomM', 'rim']), mask: mask(0.35) }, acidInDrops: true,
@@ -617,6 +630,19 @@ function makeTextures(s) {
     poly(c, [[98, 108], [122, 108], [118, 124], [102, 124]], '#ff5fd2');
   });
 
+  // breakable boss parts
+  T('bwing', 84, 70, c => {
+    const g = c.createLinearGradient(0, 0, 84, 70); g.addColorStop(0, '#0c3446'); g.addColorStop(1, '#071420');
+    poly(c, [[6, 34], [30, 8], [64, 4], [80, 18], [70, 40], [46, 62], [18, 60]], g, '#5ff2ff', 2.5, 12);
+    c.strokeStyle = 'rgba(95,242,255,0.45)'; c.lineWidth = 1.5; c.beginPath();
+    [[10, 34, 66, 12], [12, 40, 60, 40], [14, 46, 40, 60]].forEach(v => { c.moveTo(v[0], v[1]); c.lineTo(v[2], v[3]); }); c.stroke();
+  });
+  T('bjaw', 64, 40, c => {
+    poly(c, [[4, 4], [24, 8], [28, 22], [18, 36], [16, 20]], '#2a0a36', '#ff5fd2', 2.5, 10);
+    poly(c, [[60, 4], [40, 8], [36, 22], [46, 36], [48, 20]], '#2a0a36', '#ff5fd2', 2.5, 10);
+  });
+  T('bpod', 34, 34, c => { glow(c, 17, 17, 17, '255,184,77'); circle(c, 17, 17, 8, '#2a1606'); c.strokeStyle = '#ffb84d'; c.lineWidth = 2.5; c.beginPath(); c.arc(17, 17, 9, 0, Math.PI * 2); c.stroke(); circle(c, 17, 17, 3, '#fff'); });
+
   // backdrop
   T('stars1', W, H, c => { for (let i = 0; i < 180; i++) { c.fillStyle = `rgba(220,215,255,${rand(0.15, 0.6)})`; c.fillRect(rand(0, W), rand(0, H), 1.4, 1.4); } });
   T('stars2', W, H, c => { const cols = ['255,255,255', '95,242,255', '255,95,210', '255,209,102']; for (let i = 0; i < 55; i++) glow(c, rand(0, W), rand(0, H), rand(2, 4), cols[i % 4], 0.9); });
@@ -624,8 +650,22 @@ function makeTextures(s) {
     const blobs = [[120, 200, 260, '120,40,200'], [430, 520, 300, '40,90,200'], [200, 800, 240, '200,40,140'], [480, 80, 180, '30,160,170']];
     for (const b of blobs) for (const dx of [-W, 0, W]) for (const dy of [-H, 0, H]) glow(c, b[0] + dx, b[1] + dy, b[2], b[3], 0.17);
   });
+  // one nebula per level: same layout idea, different colours and cloud positions
+  SKIES.forEach((cols, i) => T('neb' + i, W, H, c => {
+    const R = rng(i * 131 + 7), blobs = cols.map(col => [R() * W, R() * H, 180 + R() * 140, col]);
+    for (const b of blobs) for (const dx of [-W, 0, W]) for (const dy of [-H, 0, H]) glow(c, b[0] + dx, b[1] + dy, b[2], b[3], 0.18);
+  }));
 }
 
+const SKIES = [
+  ['120,40,200', '40,90,200', '200,40,140', '30,160,170'],     // violet
+  ['20,160,150', '30,90,180', '60,200,120', '20,120,160'],     // teal
+  ['200,90,30', '180,40,90', '230,150,40', '120,40,160'],      // sunset
+  ['40,70,210', '40,160,220', '90,40,200', '20,110,170'],      // ice blue
+  ['200,30,60', '120,20,140', '230,80,40', '90,30,120'],       // crimson
+  ['90,200,40', '140,40,200', '40,160,90', '180,60,200'],      // toxic
+];
+const STAR_TINTS = [0xffffff, 0xc8fff4, 0xffe2c8, 0xd4e4ff, 0xffd0dc, 0xe6ffd0];
 // ================= POOL =================
 class Pool {
   constructor(scene, key, n, add, depth) {
@@ -680,7 +720,9 @@ class Game extends Phaser.Scene {
     this.trail = this.add.particles(0, 0, 'spark', { speed: { min: 0, max: 20 }, lifespan: 260, scale: { start: 0.5, end: 0 }, alpha: { start: 0.8, end: 0 }, tint: 0xff8a3d, blendMode: 'ADD', emitting: false }).setDepth(14);
 
     this.flashRect = this.add.rectangle(W / 2, H / 2, W, H, 0xffffff, 1).setDepth(150).setAlpha(0);
-    this.bossBar = this.add.graphics().setDepth(101); this.progBar = this.add.graphics().setDepth(101);
+    this.bossBar = this.add.graphics().setDepth(101);
+    this.core = this.add.image(0, 0, 'spark').setDepth(23).setBlendMode(Phaser.BlendModes.ADD).setScale(0.9).setVisible(false);   // hitbox shown in focus
+    this.stingRing = this.add.graphics().setDepth(18); this.focus = false; this.stillT = 0; this.progBar = this.add.graphics().setDepth(101);
     this.pulseRect = this.add.rectangle(W / 2, H / 2, W, H, 0xff5fd2, 1).setDepth(3).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
     this.beatPulse = 0; this.lvlSel = 1; this.spawnQ = [];
     window.__scene = this; window.__mus = Mus; window.__snd = Snd;
@@ -689,7 +731,7 @@ class Game extends Phaser.Scene {
     this.hudC.setVisible(false);
 
     // input
-    this.keys = this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,ENTER');
+    this.keys = this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,ENTER,SHIFT');
     this.input.keyboard.on('keydown', ev => {
       const k = ev.key.toLowerCase();
       if (this.state === 'title' && (k === 'arrowleft' || k === 'arrowright')) { this.pickLevel(k === 'arrowright' ? 1 : -1); return; }
@@ -701,15 +743,18 @@ class Game extends Phaser.Scene {
     });
     this.input.on('pointerdown', p => {
       if (this.hitButton(p)) return;
-      if (this.state === 'play' && !this.paused) this.drag = { x: p.x, y: p.y };
+      if (this.state === 'play' && !this.paused) { this.drag = { x: p.x, y: p.y }; this.stillT = 0; }
       else this.primaryAction();
     });
     this.input.on('pointermove', p => {
       if (!this.drag || !p.isDown || this.state !== 'play' || this.paused) return;
-      this.target.x += (p.x - this.drag.x) * 1.2; this.target.y += (p.y - this.drag.y) * 1.2;
+      const dx = p.x - this.drag.x, dy = p.y - this.drag.y, big = Math.hypot(dx, dy) > 9;
+      if (big) { this.stillT = 0; this.focus = false; }               // a quick drag drops out of focus
+      const k = this.focus ? 0.55 : 1.2;                                // focus: slower, finer movement
+      this.target.x += dx * k; this.target.y += dy * k;
       this.drag.x = p.x; this.drag.y = p.y; this.clampTarget();
     });
-    this.input.on('pointerup', () => { this.drag = null; });
+    this.input.on('pointerup', () => { this.drag = null; this.focus = false; this.stillT = 0; });
     this.game.events.on('hidden', () => { if (this.state === 'play' && !this.paused) this.togglePause(); });
 
     this.target = { x: W / 2, y: H - 260 }; this.vel = { x: 0, y: 0 }; this.tilt = 0;
@@ -763,8 +808,8 @@ class Game extends Phaser.Scene {
     const go = this.add.text(W / 2, 560, this.touch ? 'TAP TO LAUNCH' : 'PRESS SPACE TO LAUNCH', st(26)).setOrigin(0.5); c.add(go);
     this.tweens.add({ targets: go, alpha: 0.25, duration: 600, yoyo: true, repeat: -1 });
     const help = this.touch
-      ? 'Drag anywhere to fly. Your guns fire on their own.\nTap the pink button for a nova bomb.'
-      : 'Arrow keys or WASD to fly. Your guns fire on their own.\nB: nova bomb   P: pause   M: sound   N: skip level (test)';
+      ? 'Drag anywhere to fly. Your guns fire on their own.\nHold your finger still to focus. Pink button: nova bomb.'
+      : 'Arrow keys or WASD to fly. Hold Shift to focus.\nB: nova bomb   P: pause   M: sound   N: skip level (test)';
     c.add(this.add.text(W / 2, 830, help, { ...st(15, '#8a83b8'), align: 'center', lineSpacing: 6 }).setOrigin(0.5));
   }
   buildOverlays() {
@@ -816,14 +861,15 @@ class Game extends Phaser.Scene {
     this.lvlSel = Phaser.Math.Clamp(this.lvlSel + d, 1, 12);
     const sg = makeSong(this.lvlSel);
     this.lvlText.setText(`◀   START AT LEVEL ${this.lvlSel}   ▶`);
-    this.lvlInfo.setText(`"${sg.name}"  ${sg.bpm} BPM, then boss at ${sg.next.bpm} BPM`);
+    this.lvlInfo.setText(`"${sg.name}"  ${sg.style}  ${sg.bpm} BPM, boss ${sg.next.bpm} BPM`);
   }
   // Each level is one track: about 6 minutes, with intro, build, drops and breakdowns
   startLevel() {
     const song = makeSong(this.level);
     this.spawnQ = []; this.mus = null;
     Mus.start(song).then(() => { if (Mus.song === song) Snd.play('wave', Mus.T0); });
-    this.banner('LEVEL ' + this.level, `${song.name}  ·  ${song.bpm} BPM`, '#ffd166');
+    this.banner('LEVEL ' + this.level, `${song.name}  ·  ${song.style}  ·  ${song.bpm} BPM`, '#ffd166');
+    this.setBackdrop(this.level);
     this.waveRunning = false; this.queue = [];
     this.time.delayedCall(1700, () => { if (this.state === 'play' && !this.dead && !this.boss) this.startWave(); });
   }
@@ -840,7 +886,7 @@ class Game extends Phaser.Scene {
   startWave() {
     this.waveTime = 0; this.queue = this.buildWave(this.wave); this.waveRunning = true;
     this.diveT = 3.5;
-    this.banner('WAVE ' + this.wave, this.wave === 1 ? 'Hold the line' : null); Snd.play('wave');
+    Snd.play('wave');
   }
   buildWave(n) {
     const q = [];
@@ -930,7 +976,7 @@ class Game extends Phaser.Scene {
     btn.on('pointerdown', () => this.closeShop());
     c.add(btn);
     c.add(this.add.text(W / 2, 836, `LAUNCH LEVEL ${this.level + 1}`, st(24, '#05030f')).setOrigin(0.5));
-    { const nx = makeSong(this.level + 1); c.add(this.add.text(W / 2, 784, `Next: "${nx.name}" ${nx.bpm} BPM, boss ${nx.next.bpm} BPM`, st(15, '#ffd166')).setOrigin(0.5)); }
+    { const nx = makeSong(this.level + 1); c.add(this.add.text(W / 2, 784, `Next: "${nx.name}"  ${nx.style}  ${nx.bpm} BPM`, st(15, '#ffd166')).setOrigin(0.5)); }
     c.add(this.add.text(W / 2, 892, this.touch ? 'Tap an upgrade to buy it' : 'Click an upgrade to buy it. Space launches', st(13, '#8a83b8')).setOrigin(0.5));
   }
   closeShop() {
@@ -971,6 +1017,11 @@ class Game extends Phaser.Scene {
     this.tweens.add({ targets: t1, scale: 1, duration: 380, ease: 'Back.easeOut' });
   }
   addScore(n) { this.score += n; }
+  setBackdrop(level) {
+    const i = (level - 1) % SKIES.length;
+    this.neb.setTexture('neb' + i); this.bgNear.setTint(STAR_TINTS[i]); this.bgFar.setTint(STAR_TINTS[i]);
+    this.neb.setAlpha(0); this.tweens.add({ targets: this.neb, alpha: 1, duration: 1200 });
+  }
 
   // ---------- player weapons ----------
   shot(x, y, a, sp, key, dmg, pierce) {
@@ -981,7 +1032,7 @@ class Game extends Phaser.Scene {
   }
   fireMain() {
     const p = this.player, x = p.x, y = p.y - 28, L = this.power;
-    if (this.weapon === 'spread') {
+    if (this.weapon === 'spread' && !this.focus) {            // focus narrows any weapon into the piercing laser
       const sets = [[0], [-0.05, 0.05], [-0.14, 0, 0.14], [-0.22, -0.07, 0.07, 0.22], [-0.3, -0.15, 0, 0.15, 0.3]][L - 1];
       for (const a of sets) this.shot(x + a * 60, y, a, 920, 'bolt', 1, false);
       Snd.play('shoot');
@@ -1053,6 +1104,13 @@ class Game extends Phaser.Scene {
     const hp = 220 + this.level * 90;
     Object.assign(e, { kind: 'boss', hp, maxHp: hp, rx: 92, ry: 46, t: 0, flash: -1, state: 'bossIn', phase: 1, a: 2, b: 3, c: 3, ang: 0, spin: 0 });
     this.enemies.push(e); this.boss = e;
+    // wings, mandibles and pods can be shot off; each has its own attack
+    const k = 1 + (this.level - 1) * 0.35; e.parts = []; e.rage = 0;
+    [['bwing', -122, -2, true], ['bwing', 122, -2, false], ['bjaw', 0, 70], ['bpod', -64, 54], ['bpod', 64, 54]].forEach(([kind, ox, oy, flip]) => {
+      const S = ENEMY[kind], q = this.add.image(e.x + ox, e.y + oy, kind).setDepth(12).setFlipX(!!flip);
+      Object.assign(q, { kind, hp: S.hp * k, rx: kind === 'bwing' ? 36 : S.r, ry: kind === 'bwing' ? 26 : S.r * 0.8, t: 0, flash: -1, state: 'part', ox, oy, host: e, fireT: S.fire * (0.6 + Math.random() * 0.6) });
+      this.enemies.push(q); e.parts.push(q);
+    });
   }
   startDive(e, exit = false) {
     const p = this.player, s = e.x < W / 2 ? 1 : -1;
@@ -1082,18 +1140,21 @@ class Game extends Phaser.Scene {
   updateBoss(e, dt) {
     if (e.state === 'bossIn') {                                     // flies in and fights as soon as it arrives; it can be hit straight away
       e.y += (190 - e.y) * Math.min(1, dt * 1.8);
-      if (Math.abs(e.y - 190) < 4) { e.state = 'boss'; e.t = 0; }
+      if (Math.abs(e.y - 190) < 4) { e.state = 'boss'; e.t = 0; this.startPhase(e, 1); }
       return;
     }
-    e.x = W / 2 + Math.sin(e.t * 0.55) * 150; e.y = 190 + Math.sin(e.t * 1.1) * 18;
+    const amp = (e.parts || []).some(q => q.kind === 'bwing' && !q.dead) ? 92 : 150;   // narrower sway while the wings are on, so they stay on screen
+    e.x = W / 2 + Math.sin(e.t * 0.55) * amp; e.y = 190 + Math.sin(e.t * 1.1) * 18;
     const frac = e.hp / e.maxHp, ph = frac > 0.66 ? 1 : frac > 0.33 ? 2 : 3;
     if (ph !== e.phase) {
+      this.endPhase(e, e.phase);
       e.phase = ph; Mus.bossPhase = ph; this.cameras.main.shake(350, 0.012); this.flash(0.35); Snd.play('phase', Mus.on ? Mus.nextGrid(4) : 0);
       this.eShots.each(b => { this.hitFx.explode(1, b.x, b.y); this.eShots.kill(b); });
-      this.popup(e.x, e.y + 70, ph === 2 ? 'ENRAGED' : 'FRENZY', '#ff4d6d', 24);
+      this.startPhase(e, ph);
     }
     if (this.dead) return;
-    e.a -= dt; e.b -= dt; e.c -= dt; e.spin += dt;
+    const rg = 1 + 0.1 * (e.rage || 0);                             // each broken part makes the core attack faster
+    e.a -= dt * rg; e.b -= dt * rg; e.c -= dt * rg; e.spin += dt;
     const bx = e.x, by = e.y + 36;
     if (ph === 1) {
       if (e.a <= 0) { e.a = 1.5; this.ring(bx, by, 14, 190, e.t, 'orbP'); }
@@ -1106,6 +1167,31 @@ class Game extends Phaser.Scene {
       if (e.b <= 0) { e.b = 1.6; this.fan(bx, by + 14, 7, 0.8, 340, 'orbY'); }
       if (e.c <= 0) { e.c = 3; this.spawn({ kind: 'kamikaze' }); this.spawn({ kind: 'kamikaze' }); }
     }
+  }
+  // a boss part was shot off: its attack stops, the core gets angrier, and stripping every part pays a bonus
+  partBroken(q) {
+    const hb = q.host; if (!hb || hb.dead) return;
+    hb.rage = (hb.rage || 0) + 1;
+    this.shock(q.x, q.y, COLORS[q.kind], 2); this.cameras.main.shake(180, 0.008);
+    this.popup(q.x, q.y - 20, { bwing: 'WING SHEARED', bjaw: 'MANDIBLES CRACKED', bpod: 'POD BURST' }[q.kind], '#ff8a3d', 18);
+    if (hb.parts.every(p => p.dead)) {
+      const pts = 5000 * this.level; this.addScore(pts);
+      this.banner('EXOSKELETON STRIP', '+' + pts.toLocaleString(), '#ff8a3d');
+      for (let i = 0; i < 20; i++) this.drop(hb.x + rand(-60, 60), hb.y + rand(-20, 30), 'gem');
+      Snd.play('power');
+    }
+  }
+  startPhase(e, ph) {
+    e.phaseHit = false;
+    this.banner('PHASE ' + ['I', 'II', 'III'][ph - 1], ['BROOD SWARM', 'COMB LATTICE', 'ROYAL FRENZY'][ph - 1], ph === 3 ? '#ff4d6d' : '#ff5fd2');
+  }
+  // clearing a phase without being hit pays a flawless bonus
+  endPhase(e, ph) {
+    if (e.phaseHit || this.dead) return;
+    const pts = 3000 * ph * this.level; this.addScore(pts);
+    this.popup(W / 2, H * 0.55, `FLAWLESS PHASE ${['I', 'II', 'III'][ph - 1]}  +${pts.toLocaleString()}`, '#5ff2ff', 24);
+    for (let i = 0; i < 6 * ph; i++) this.drop(e.x + rand(-40, 40), e.y + 30, 'gem');
+    Snd.play('buy');
   }
   damage(e, d, x, y) {
     if (e.dead) return;
@@ -1121,6 +1207,8 @@ class Game extends Phaser.Scene {
     const m = this.mult();
     if (e.kind === 'boss') {
       const bx = e.x, by = e.y; this.boss = null;
+      if (e.state === 'boss') this.endPhase(e, e.phase);
+      (e.parts || []).forEach(q => { if (!q.dead) { q.dead = true; q.setVisible(false); this.explode(q.x, q.y, COLORS[q.kind], 20); } });
       const pts = (5000 + this.wave * 500) * m; this.addScore(pts); this.popup(bx, by, '+' + pts.toLocaleString(), '#ffd166', 30);
       Mus.bossDeadBar = Math.floor(Mus.beat() / 4) + 1; Mus.bossPhase = 0;
       const g0 = Mus.on ? Mus.nextGrid() : 0, gap = Mus.on ? Mus.step * 2 : 0.14, lag = Mus.on ? Math.max(0, g0 - Snd.ctx.currentTime) : 0;
@@ -1141,6 +1229,13 @@ class Game extends Phaser.Scene {
     if (big) { this.cameras.main.shake(150, 0.008); this.hitStop = 0.04; }
     if (big || m > 1) this.popup(e.x, e.y - 10, '+' + pts, m > 1 ? '#ffd166' : '#ece8ff', big ? 20 : 15);
     for (let i = 0; i < s.gems; i++) this.drop(e.x, e.y, 'gem');
+    // sting bonus: the closer the kill to your ship, the more gems (1 to 5 extra)
+    if (!this.dead) {
+      const d = Math.hypot(e.x - this.player.x, e.y - this.player.y), grade = d < 60 ? 5 : d < 95 ? 4 : d < 130 ? 3 : d < 165 ? 2 : d < 200 ? 1 : 0;
+      for (let i = 0; i < grade; i++) this.drop(e.x, e.y, 'gem');
+      if (grade >= 3) this.popup(e.x, e.y + 18, 'STING x' + grade, '#ffd166', 13 + grade * 2);
+    }
+    if (e.host) this.partBroken(e);
     const r = Math.random(), boost = big ? 4 : 1;
     if (r < 0.06 * boost) this.drop(e.x, e.y, 'P');
     else if (r < 0.085 * boost) this.drop(e.x, e.y, this.weapon === 'spread' ? 'L' : 'S');
@@ -1173,6 +1268,7 @@ class Game extends Phaser.Scene {
   }
   playerHit() {
     if (this.dead || this.invuln > 0) return;
+    if (this.boss && this.boss.state === 'boss') this.boss.phaseHit = true;
     const p = this.player;
     if (this.shield > 0) {
       this.shield--; this.invuln = 1.2; Snd.play('shieldHit');
@@ -1183,7 +1279,7 @@ class Game extends Phaser.Scene {
     Snd.play('die'); this.cameras.main.shake(400, 0.02); this.hitStop = 0.12; this.flash(0.3);
     this.eShots.each(b => this.eShots.kill(b));
     if (this.lives <= 0) {
-      this.dead = true; p.setVisible(false); this.bubble.setVisible(false); this.thrust.stop();
+      this.dead = true; p.setVisible(false); this.bubble.setVisible(false); this.thrust.stop(); this.stingRing.clear(); this.core.setVisible(false); this.focus = false;
       this.time.delayedCall(1400, () => this.gameOver());
     } else { this.invuln = 2.5; this.popup(p.x, p.y - 40, 'HULL BREACH', '#ff4d6d', 20); }
   }
@@ -1225,7 +1321,9 @@ class Game extends Phaser.Scene {
       const ix = (k.RIGHT.isDown || k.D.isDown ? 1 : 0) - (k.LEFT.isDown || k.A.isDown ? 1 : 0);
       const iy = (k.DOWN.isDown || k.S.isDown ? 1 : 0) - (k.UP.isDown || k.W.isDown ? 1 : 0);
       this.vel.x += ix * 3000 * dt; this.vel.y += iy * 3000 * dt;
-      const m = Math.hypot(this.vel.x, this.vel.y); if (m > 440) { this.vel.x *= 440 / m; this.vel.y *= 440 / m; }
+      if (this.drag) { this.stillT += dt; if (this.stillT > 0.25) this.focus = true; }
+      else this.focus = k.SHIFT.isDown;
+      const vmax = this.focus ? 220 : 440, m = Math.hypot(this.vel.x, this.vel.y); if (m > vmax) { this.vel.x *= vmax / m; this.vel.y *= vmax / m; }
       if (!ix) this.vel.x -= this.vel.x * Math.min(1, dt * 9);
       if (!iy) this.vel.y -= this.vel.y * Math.min(1, dt * 9);
       if (Math.abs(this.vel.x) + Math.abs(this.vel.y) > 1) { this.target.x += this.vel.x * dt; this.target.y += this.vel.y * dt; this.clampTarget(); }
@@ -1237,10 +1335,14 @@ class Game extends Phaser.Scene {
       this.invuln = Math.max(0, this.invuln - dt);
       p.setAlpha(this.invuln > 0 ? (Math.floor(this.t * 20) % 2 ? 0.35 : 1) : 1);
       this.bubble.setVisible(this.shield > 0).setPosition(p.x, p.y).setAlpha(0.6 + Math.sin(this.t * 6) * 0.25);
+      const sr = this.stingRing; sr.clear();
+      sr.lineStyle(2, 0xffd166, 0.1 + Math.sin(this.t * 3) * 0.03).strokeCircle(p.x, p.y, 200);
+      sr.lineStyle(2, 0xffd166, 0.16).strokeCircle(p.x, p.y, 95);
+      this.core.setVisible(this.focus).setPosition(p.x, p.y + 2).setScale(0.8 + Math.sin(this.t * 14) * 0.15);
 
       // ---- auto fire
       this.fireT -= dt;
-      if (this.fireT <= 0) { this.fireT = (this.weapon === 'laser' ? 0.075 : 0.11) * (1 - 0.1 * this.up.rate); this.fireMain(); }
+      if (this.fireT <= 0) { this.fireT = (this.weapon === 'laser' || this.focus ? 0.075 : 0.11) * (1 - 0.1 * this.up.rate); this.fireMain(); }
       if (this.up.missile > 0) { this.missT -= dt; if (this.missT <= 0) { this.missT = 1.0 - 0.2 * this.up.missile; this.fireMissiles(); } }
     }
 
@@ -1296,6 +1398,22 @@ class Game extends Phaser.Scene {
           e.vx *= 1 - Math.min(1, dt * 1.5); e.vy = Math.min(e.vy + 260 * dt, 520);
           e.x += e.vx * dt; e.y += e.vy * dt; e.rotation = -Math.atan2(e.vx, e.vy);
           if (e.y > H + 50) e.gone = true;
+          break;
+        }
+        case 'part': {
+          const hb = e.host;
+          if (!hb || hb.dead) { e.gone = true; break; }
+          const flap = e.kind === 'bwing' ? Math.sin(this.t * 6) * 0.12 * Math.sign(e.ox) : 0;
+          e.x = hb.x + e.ox; e.y = hb.y + e.oy + (e.kind === 'bwing' ? Math.sin(this.t * 6) * 4 : 0); e.rotation = flap;
+          if (hb.state === 'boss' && !this.dead) {
+            e.fireT -= dt;
+            if (e.fireT <= 0) {
+              e.fireT = ENEMY[e.kind].fire * rand(0.85, 1.15);
+              if (e.kind === 'bwing') { this.fan(e.x, e.y + 10, 3, 0.45, 230, 'orbY'); Snd.play('splitFire'); }
+              else if (e.kind === 'bjaw') { const a = this.aim(e.x, e.y); for (let i = 0; i < 3; i++) this.time.delayedCall(i * 90, () => { if (!e.dead) this.eShot(e.x, e.y + 14, a, 330, 'needle'); }); Snd.play('snipe'); }
+              else { this.ring(e.x, e.y, 8, 150, this.t, 'orbP'); Snd.play('tankFire'); }
+            }
+          }
           break;
         }
         case 'mini': {
@@ -1363,7 +1481,7 @@ class Game extends Phaser.Scene {
     h.hi.setText(Math.max(this.hi, this.score).toLocaleString());
     h.wave.setText(String(this.level));
     h.mult.setText(this.combo > 1 ? `x${m}   CHAIN ${this.combo}` : '').setColor(m > 1 ? '#ffd166' : '#8a83b8');
-    h.weapon.setText(`${this.weapon === 'laser' ? 'LASER' : 'SPREAD'}  LV ${this.power}${this.up.missile ? '  + SEEKERS' : ''}`);
+    h.weapon.setText(`${this.weapon === 'laser' ? 'LASER' : 'SPREAD'}  LV ${this.power}${this.up.missile ? '  + SEEKERS' : ''}${this.focus ? '   FOCUS' : ''}`);
     h.credits.setText(`◆ ${this.credits}`);
     h.lives.forEach((im, i) => im.setVisible(i < this.lives));
     h.shield.setText(this.shield ? `SHIELD ×${this.shield}` : '');
@@ -1371,7 +1489,7 @@ class Game extends Phaser.Scene {
     const ev = this.mus, sg = ev ? ev.song : Mus.song, pg = this.progBar; pg.clear();
     if (sg && !sg.hangar && this.state === 'play') {
       const lab = { intro: 'INTRO', groove: 'GROOVE', drop: 'DROP', break: 'BREAKDOWN', rise: 'BUILD-UP', outro: 'OUTRO', boss: 'BOSS FIGHT' }[ev && ev.sec] || '';
-      h.track.setText(`${sg.name.toUpperCase()}  ·  ${sg.bpm} BPM  ·  ${sg.isBoss ? (ev.sec === 'rise' ? 'WARNING' : 'BOSS FIGHT') : 'WAVE ' + this.wave}`);
+      h.track.setText(`${sg.name.toUpperCase()}  ·  ${sg.bpm} BPM  ·  ${sg.isBoss ? (ev.sec === 'rise' ? 'WARNING' : 'BOSS FIGHT') : sg.style.toUpperCase()}`);
       if (!sg.isBoss) { const f = Phaser.Math.Clamp(Mus.beat() / 4 / NORMAL_PLAN.length, 0, 1); pg.fillStyle(0x2a2166, 1).fillRect(130, 114, W - 260, 4); pg.fillStyle(0x5ff2ff, 1).fillRect(130, 114, (W - 260) * f, 4); }
     } else h.track.setText('');
     const g = this.bossBar; g.clear();
