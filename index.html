@@ -57,7 +57,7 @@ const ENEMY = {
   drone:    { hp: 2,  score: 100, gems: 2, fire: 5.5, r: 18 },
   sniper:   { hp: 3,  score: 150, gems: 3, fire: 3.2, r: 16 },
   tank:     { hp: 10, score: 400, gems: 6, fire: 3.6, r: 26 },
-  kamikaze: { hp: 2,  score: 120, gems: 2, fire: 0,   r: 15 },
+  kamikaze: { hp: 4,  score: 150, gems: 2, fire: 0,   r: 15 },
   splitter: { hp: 4,  score: 200, gems: 3, fire: 5,   r: 20 },
   mini:     { hp: 1,  score: 50,  gems: 1, fire: 0,   r: 10 },
 };
@@ -318,7 +318,7 @@ const Mus = {
     const gen = ++this.gen; this.on = false; this.q.length = 0;
     await Snd.kitReady; if (gen !== this.gen) return;
     this.song = song; this.step = 60 / song.bpm / 4; this.n = 0; this.ended = false;
-    this.bossPhase = 1; this.bossDeadBar = null;
+    this.bossPhase = 1; this.bossDeadBar = null; this.jumpNext = false;
     this.T0 = Snd.ctx.currentTime + 0.25; this.nextT = this.T0;
     Snd.delay.delayTime.value = this.step * 3; Snd.duck.gain.value = 1;
     this.on = true;
@@ -344,8 +344,8 @@ const Mus = {
       const j = i - this.bossDeadBar;
       return j < 8 ? { sec: 'outro', i: j, n: 8, kick: 1, hat: 2, acid: true, bass: 1, crash: j === 0, pad: true } : { sec: 'end' };
     }
-    if (i < 8) return { sec: 'rise', i, n: 8, kick: i < 6 ? 1 : 0, hat: 2, acid: true, bass: 1, riser: i === 0 ? 8 : 0, roll: i >= 6 ? i - 5 : 0, btd: i >= 6 ? 8 - i : 0, warn: i === 0, crash: i === 0 };
-    const j = i - 8, ph = this.bossPhase;
+    if (i < 2) return { sec: 'rise', i, n: 2, kick: i < 1 ? 1 : 0, hat: 2, acid: true, bass: 1, riser: i === 0 ? 2 : 0, roll: i + 1, btd: 2 - i, warn: i === 0, crash: i === 0 };
+    const j = i - 2, ph = this.bossPhase;
     return { sec: 'boss', i: j % 16, n: 16, ph, kick: 1, hat: ph >= 3 ? 3 : 2, clap: true, perc: true, bass: 2, acid: true, lead: ph >= 2, ghost: ph >= 2, peak: ph >= 3, crash: j % 8 === 0 };
   },
   chordDeg(bi) { const s = this.song; return s ? s.prog[((bi % 4) + 4) % 4] : 0; },
@@ -356,7 +356,9 @@ const Mus = {
   pump(t) { const d = Snd.duck.gain; d.cancelScheduledValues(t); d.setValueAtTime(0.25, t); d.linearRampToValueAtTime(1, t + this.step * 2.6); },
 
   playStep(n, t) {
-    const s = n % 16, bi = Math.floor(n / 16), B = this.bar(bi), song = this.song, K = song.kit;
+    const s = n % 16, bi = Math.floor(n / 16), song = this.song, K = song.kit;
+    let B = this.bar(bi);
+    if (this.jumpNext && s === 0 && song.next) { this.jumpNext = false; B = { sec: 'end' }; }   // skip ahead to the boss on a bar line
     if (B.sec === 'end') {
       if (song.next) {
         const nx = song.next; this.song = nx; this.step = 60 / nx.bpm / 4; this.T0 = t; this.n = -1;   // tick() moves on to step 0 at time t
@@ -855,13 +857,19 @@ class Game extends Phaser.Scene {
       cols.forEach((c, i) => q.push({ at: at + i * 0.13, kind: k, col: c, row: r, side, pat }));
       at += cols.length * 0.13 + 0.7;
     }
-    if (n >= 3) { const cnt = 2 + n, gap = 2.6 - Math.min(1.4, n * 0.1); for (let i = 0; i < cnt; i++) q.push({ at: at + 1.5 + i * gap, kind: 'kamikaze' }); }
+    // red kamikazes come in packs that grow with each wave
+    const packs = n === 1 ? 1 : 2 + Math.floor(n / 2), size = Math.min(7, 3 + Math.floor(n / 2)), gap = 2.4 - Math.min(1.1, n * 0.09);
+    for (let k = 0; k < packs; k++) {
+      const cx = rand(110, W - 110);
+      for (let i = 0; i < size; i++) q.push({ at: at + 1.2 + k * gap + i * 0.12, kind: 'kamikaze', x: Phaser.Math.Clamp(cx + (i - (size - 1) / 2) * 42, 30, W - 30) });
+    }
     return q.sort((a, b) => a.at - b.at);
   }
   nextWave() {
     if (this.state !== 'play' || this.dead || this.boss) return;
     const song = Mus.song;
-    if (!song || song.isBoss || Mus.beat() / 4 > NORMAL_PLAN.length - 6) return;   // too close to the boss: wait for it
+    if (!song || song.isBoss) return;
+    if (Mus.beat() / 4 > NORMAL_PLAN.length - 6) { Mus.jumpNext = true; return; }   // near the end: go straight to the boss
     this.wave++; this.startWave();
   }
   // Runs when each 16th note is heard: beat pulse, and the boss when the boss track starts
@@ -1030,7 +1038,7 @@ class Game extends Phaser.Scene {
       e.path = this.makeEntry(q.side, q.pat, this.slot(q.col, q.row)); e.plen = e.path.getLength(); e.pt = 0; e.speed = 380;
       e.path.getPoint(0, V); e.setPosition(V.x, V.y);
     } else if (q.kind === 'kamikaze') {
-      e.state = 'kami'; e.setPosition(rand(40, W - 40), -30); e.vx = 0; e.vy = 140;
+      e.state = 'kami'; e.setPosition(q.x !== undefined ? q.x : rand(40, W - 40), -30); e.vx = 0; e.vy = 140;
     }
     this.enemies.push(e);
     return e;
@@ -1072,9 +1080,9 @@ class Game extends Phaser.Scene {
     }
   }
   updateBoss(e, dt) {
-    if (e.state === 'bossIn') {                                     // shielded until the boss track drops (bar 9)
-      e.y += (190 - e.y) * Math.min(1, dt * 0.8);
-      if ((Mus.on && Mus.song.isBoss && Mus.beat() >= 32) || e.t > 14) { e.state = 'boss'; e.t = 0; }
+    if (e.state === 'bossIn') {                                     // flies in and fights as soon as it arrives; it can be hit straight away
+      e.y += (190 - e.y) * Math.min(1, dt * 1.8);
+      if (Math.abs(e.y - 190) < 4) { e.state = 'boss'; e.t = 0; }
       return;
     }
     e.x = W / 2 + Math.sin(e.t * 0.55) * 150; e.y = 190 + Math.sin(e.t * 1.1) * 18;
@@ -1101,7 +1109,6 @@ class Game extends Phaser.Scene {
   }
   damage(e, d, x, y) {
     if (e.dead) return;
-    if (e.state === 'bossIn') { this.hitFx.explode(1, x, y); return; }          // shielded until the drop
     e.hp -= d;
     if (e.flash < -0.07) { e.setTintFill(0xffffff); e.tinted = true; e.flash = 0.04; }
     this.hitFx.explode(2, x, y); Snd.play('hit');

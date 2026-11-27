@@ -57,11 +57,12 @@ Build original, modern arcade shooter games with fluid controls, ship upgrades, 
 
 ### 3. Music-synced levels (branch `music-levels`, in testing)
 - Each level is one original track made in code, about 2 minutes (60 bars): intro, groove, drop, short breakdown, peak drop, outro.
-- Every level ends in a boss fight: the track runs straight into a faster techno boss track (level tempo + 14 BPM) in the same key, with an 8-bar warning build-up while the boss flies in (shielded until the drop).
+- Every level ends in a boss fight: the track runs straight into a faster techno boss track (level tempo + 14 BPM) in the same key, with a 2-bar warning; the boss can be hit as soon as it appears and attacks once it has flown in.
 - Level tempo rises 3 BPM per level from 122 (capped at 140); boss tracks run 136 BPM and up (capped at 158). Boss health grows each level, and early bosses fire less densely.
 - Drums are modelled on the 808 and 909 drum machines; synths include offbeat and rolling basslines, 303-style acid, organ stabs, trance-gated saws, pads and a hoover lead for bosses.
+- Red kamikazes come in packs (3 on wave 1, 12 by wave 2, 20 by wave 5) and take 4 hits instead of 2.
 - Gameplay uses the original mechanics (decided 27 November 2026 after play-testing: they felt nicer than beat-locked fire): timed swarms fly in, form up, fire and dive. Waves run back to back through the level's track; near the end of the track no new wave starts, and the boss arrives when the boss track begins. The shop opens after each boss.
-- Kept from the music experiment: explosion sounds land on the next 16th note, the background pulses on the kick, and the boss waits (shielded) for the boss track's drop.
+- Kept from the music experiment: explosion sounds land on the next 16th note, the background pulses on the kick, and once the last wave is cleared near the end of the track the music cuts to the boss on the next bar.
 - The boss's three phases change the music: the acid gets louder, then harder kicks and faster hi-hats.
 - Sound effects use the same drum machine and synths; gem pickups climb the track's scale.
 - Test helpers: pick a start level on the title screen; N or the pause menu skips a level.
