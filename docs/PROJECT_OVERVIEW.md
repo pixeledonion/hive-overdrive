@@ -60,7 +60,8 @@ Build original, modern arcade shooter games with fluid controls, ship upgrades, 
 - Every level ends in a boss fight: the track runs straight into a faster techno boss track (level tempo + 14 BPM) in the same key, with an 8-bar warning build-up while the boss flies in (shielded until the drop).
 - Level tempo rises 3 BPM per level from 122 (capped at 140); boss tracks run 136 BPM and up (capped at 158). Boss health grows each level, and early bosses fire less densely.
 - Drums are modelled on the 808 and 909 drum machines; synths include offbeat and rolling basslines, 303-style acid, organ stabs, trance-gated saws, pads and a hoover lead for bosses.
-- Swarms enter on 4-bar phrases, enemies fire on the drums (drones on the kick, snipers on the clap, tanks on the downbeat, splitters on the offbeat), explosions land on the next 16th note, and breakdowns are rest periods.
+- Gameplay uses the original mechanics (decided 27 November 2026 after play-testing: they felt nicer than beat-locked fire): timed swarms fly in, form up, fire and dive. Waves run back to back through the level's track; near the end of the track no new wave starts, and the boss arrives when the boss track begins. The shop opens after each boss.
+- Kept from the music experiment: explosion sounds land on the next 16th note, the background pulses on the kick, and the boss waits (shielded) for the boss track's drop.
 - The boss's three phases change the music: the acid gets louder, then harder kicks and faster hi-hats.
 - Sound effects use the same drum machine and synths; gem pickups climb the track's scale.
 - Test helpers: pick a start level on the title screen; N or the pause menu skips a level.
