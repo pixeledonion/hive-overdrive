@@ -2,6 +2,9 @@
 
 Last updated: 27 November 2026
 
+**Play it:** https://pixeledonion.github.io/hive-overdrive/
+**Code:** https://github.com/pixeledonion/hive-overdrive
+
 ## Goal
 
 Build original, modern arcade shooter games with fluid controls, ship upgrades, strong weapons and power-ups, smart enemy waves, lots of shooting and kills, and good sound. Get player feedback on iPhone, then publish to the Apple App Store.
@@ -67,12 +70,14 @@ Build original, modern arcade shooter games with fluid controls, ship upgrades, 
 ## Open items (parked for later)
 
 ### Hosting for player testing
+- **Current setup (27 November 2026):** the code is in the GitHub repository `pixeledonion/hive-overdrive`, which is public for now. GitHub Pages serves `index.html` from the `main` branch at **https://pixeledonion.github.io/hive-overdrive/**. Every push to `main` updates the live game within a minute or two.
+- To hide the code later: make the repository private and move hosting to Cloudflare Pages (Option C below).
 - **Option A: Claude link.** Share from the page's Share menu. Easiest, but testers may need to sign in to claude.ai.
 - **Option B: GitHub Pages.** A free public link, but the repository must be public, so the code is visible.
 - **Option C (recommended to keep code hidden):** a private GitHub repo plus Cloudflare Pages or Netlify, with the code scrambled (minified and obfuscated) before publishing. Optional password.
 - **Option D: itch.io.** Upload a zip, password-protect the page, and testers can comment.
 - Note: any browser game can be viewed by a determined person. Scrambling makes copying hard; copyright gives legal protection. Add an "All rights reserved" notice.
-- Blocked step: GitHub isn't connected yet (https://claude.ai/connect-github).
+- GitHub is connected to Claude. Pushing from a Claude Code session may need the "Accept edits" permission mode, because Auto mode's safety check can block pushes.
 
 ### Choosing a Mac
 - Any Apple Silicon Mac works for 2D games.
