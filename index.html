@@ -64,6 +64,8 @@ const ENEMY = {
   bjaw:     { hp: 28, score: 700, gems: 6, fire: 1.9, r: 20 },
   bpod:     { hp: 20, score: 500, gems: 5, fire: 3.2, r: 14 },
 };
+// enemy hits to kill on Normal (Easy uses the ENEMY values above)
+const NORMAL_HP = { drone: 3, sniper: 4, splitter: 6, tank: 14 };
 const PU = {
   P: { rgb: '255,209,102', hex: '#ffd166' }, S: { rgb: '255,138,61', hex: '#ff8a3d' },
   L: { rgb: '95,242,255', hex: '#5ff2ff' },  H: { rgb: '143,176,255', hex: '#8fb0ff' },
@@ -745,6 +747,8 @@ class Game extends Phaser.Scene {
     this.input.keyboard.on('keydown', ev => {
       const k = ev.key.toLowerCase();
       if (this.state === 'title' && (k === 'arrowleft' || k === 'arrowright')) { this.pickLevel(k === 'arrowright' ? 1 : -1); return; }
+      if (this.state === 'title' && (k === 'e' || k === '1')) { this.launch('easy'); return; }
+      if (this.state === 'title' && (k === 'n' || k === '2' || k === ' ' || k === 'enter')) { this.launch('normal'); return; }
       if (k === 'n' && this.state === 'play' && !this.paused) { this.levelEnd(); return; }
       if (k === 'p' || k === 'escape') this.togglePause();
       else if (k === 'm') this.toggleMute();
@@ -798,6 +802,8 @@ class Game extends Phaser.Scene {
       { x: W - 100, y: 82, r: 26, fn: () => this.toggleMute(), when: () => this.state !== 'title' },
       { x: W - 46, y: 82, r: 26, fn: () => this.togglePause(), when: () => this.state === 'play' },
       { x: W - 62, y: H - 54, r: 46, fn: () => this.bomb(), when: () => this.state === 'play' && !this.paused },
+      { x: W / 2 - 112, y: 560, r: 85, fn: () => this.launch('easy'), when: () => this.state === 'title' },
+      { x: W / 2 + 112, y: 560, r: 85, fn: () => this.launch('normal'), when: () => this.state === 'title' },
       { x: W / 2 - 130, y: 650, r: 36, fn: () => this.pickLevel(-1), when: () => this.state === 'title' },
       { x: W / 2 + 130, y: 650, r: 36, fn: () => this.pickLevel(1), when: () => this.state === 'title' },
       { x: W / 2, y: H / 2 + 120, r: 70, fn: () => { this.togglePause(); this.levelEnd(); }, when: () => this.state === 'play' && this.paused },
@@ -815,11 +821,15 @@ class Game extends Phaser.Scene {
       const im = this.add.image(W / 2 + (i - 2) * 84, 450, k); c.add(im);
       this.tweens.add({ targets: im, y: 440, duration: 900 + i * 90, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     });
-    const go = this.add.text(W / 2, 560, this.touch ? 'TAP TO LAUNCH' : 'PRESS SPACE TO LAUNCH', st(26)).setOrigin(0.5); c.add(go);
-    this.tweens.add({ targets: go, alpha: 0.25, duration: 600, yoyo: true, repeat: -1 });
+    [['EASY', 'easy', -112, 0x5ff2ff, '#5ff2ff'], ['NORMAL', 'normal', 112, 0xffd166, '#ffd166']].forEach(([label, d, dx, col, css]) => {
+      const r = this.add.rectangle(W / 2 + dx, 560, 200, 70, 0x120d33, 0.95).setStrokeStyle(3, col); c.add(r);
+      c.add(this.add.text(W / 2 + dx, 552, label, st(26, css)).setOrigin(0.5));
+      c.add(this.add.text(W / 2 + dx, 580, d === 'easy' ? 'fewer hits to kill' : 'tougher swarms', st(12, '#8a83b8')).setOrigin(0.5));
+      this.tweens.add({ targets: r, alpha: 0.7, duration: 700, yoyo: true, repeat: -1 });
+    });
     const help = this.touch
       ? 'Drag anywhere to fly. Your guns fire on their own.\nHold your finger still to focus. Pink button: nova bomb.'
-      : 'Arrow keys or WASD to fly. Hold Shift to focus.\nB: nova bomb   P: pause   M: sound   N: skip level (test)';
+      : 'E: easy   N or Space: normal.  Arrows/WASD fly, Shift focus.\nB: nova bomb   P: pause   M: sound   N in game: skip level (test)';
     c.add(this.add.text(W / 2, 830, help, { ...st(15, '#8a83b8'), align: 'center', lineSpacing: 6 }).setOrigin(0.5));
   }
   buildOverlays() {
@@ -841,8 +851,9 @@ class Game extends Phaser.Scene {
     for (const b of this.buttons) if ((!b.when || b.when()) && Phaser.Math.Distance.Between(p.x, p.y, b.x, b.y) < b.r) { b.fn(); return true; }
     return false;
   }
+  launch(d) { this.diff = d; this.newGame(); }
   primaryAction() {
-    if (this.state === 'title') this.newGame();
+    if (this.state === 'title') return;                                  // choose Easy or Normal on the title screen
     else if (this.state === 'over' && this.time.now - this.overAt > 900) this.newGame();
     else if (this.paused) this.togglePause();
   }
@@ -997,7 +1008,7 @@ class Game extends Phaser.Scene {
   gameOver() {
     this.state = 'over'; this.overAt = this.time.now; Mus.stop();
     const best = this.score > this.hi; if (best) { this.hi = this.score; try { localStorage.setItem('hive-overdrive-hi', this.hi); } catch (e) {} }
-    this.overText.setText(`SCORE  ${this.score.toLocaleString()}\nREACHED LEVEL ${this.level}\n${best ? 'NEW BEST!' : 'BEST  ' + this.hi.toLocaleString()}`);
+    this.overText.setText(`SCORE  ${this.score.toLocaleString()}\nREACHED LEVEL ${this.level}  (${(this.diff || 'normal').toUpperCase()})\n${best ? 'NEW BEST!' : 'BEST  ' + this.hi.toLocaleString()}`);
     this.overUI.setVisible(true);
   }
 
@@ -1091,9 +1102,9 @@ class Game extends Phaser.Scene {
   }
   spawn(q) {
     if (q.kind === 'boss') return this.spawnBoss();
-    const s = ENEMY[q.kind], hpScale = 1 + (this.wave - 1) * 0.1;
+    const s = ENEMY[q.kind], hpScale = 1 + (this.wave - 1) * 0.1, baseHp = this.diff === 'normal' && NORMAL_HP[q.kind] ? NORMAL_HP[q.kind] : s.hp;
     const e = this.add.image(-100, -100, q.kind).setDepth(10);
-    Object.assign(e, { kind: q.kind, hp: s.hp * hpScale, rx: s.r, ry: s.r, t: 0, flash: -1, fireT: s.fire * (0.5 + Math.random()), seed: Math.random() * 6 });
+    Object.assign(e, { kind: q.kind, hp: baseHp * hpScale, rx: s.r, ry: s.r, t: 0, flash: -1, fireT: s.fire * (0.5 + Math.random()), seed: Math.random() * 6 });
     if (q.col !== undefined) {
       e.col = q.col; e.row = q.row; e.state = 'enter';
       e.path = this.makeEntry(q.side, q.pat, this.slot(q.col, q.row)); e.plen = e.path.getLength(); e.pt = 0; e.speed = 380;
