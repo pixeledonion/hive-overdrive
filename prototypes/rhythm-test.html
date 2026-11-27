@@ -26,8 +26,16 @@
 <div id="ui">
   <h1>RHYTHM SYNC TEST</h1>
   <p>Original trance loop made in code. Swarms enter on 4-bar phrases, enemies fire on the drums, and explosions land on the next 16th note.</p>
-  <div class="row"><span class="lbl">Tempo</span>
+  <div class="row" id="tempoRow"><span class="lbl">Tempo</span>
     <button data-bpm="126">126</button><button data-bpm="132" class="on">132</button><button data-bpm="138">138</button></div>
+  <div class="row"><button id="trk">Use my own track…</button><input type="file" id="file" accept="audio/*,.m4a,.mp3,.wav,.aac" hidden></div>
+  <p id="tstat" style="font-size:12px;display:none"></p>
+  <div id="tune" style="display:none;flex-direction:column;gap:8px">
+    <div class="row"><span class="lbl">Tempo</span><button data-t="bpm-">−0.1</button><span id="tb" style="min-width:80px"></span><button data-t="bpm+">+0.1</button></div>
+    <div class="row"><span class="lbl">Beat nudge</span><button data-t="sh-">−10 ms</button><button data-t="sh+">+10 ms</button></div>
+    <div class="row"><span class="lbl">Bar start</span><button data-t="db-">◀ 1 beat</button><button data-t="db+">1 beat ▶</button></div>
+    <div class="row"><span class="lbl">Click track</span><button data-t="click" id="clk">OFF</button><button data-t="builtin">Use built-in music</button></div>
+  </div>
   <div class="row"><span class="lbl">Audio delay</span>
     <button id="lm">−</button><span id="lv" style="min-width:60px">0 ms</span><button id="lp">+</button></div>
   <p style="font-size:12px">Raise the delay if you use Bluetooth headphones and shots feel early.</p>
@@ -130,12 +138,14 @@ function riser(t, dur) {
   s.connect(f); f.connect(g); g.connect(A.master); s.start(t); s.stop(t + dur + 0.1);
 }
 function boom(t, note, big) {
+  const ping = !TR.on;
   noiseHit(t, big ? 0.7 : 0.32, big ? 0.32 : 0.2, 'lowpass', 2600, A.fx, 110);
   const c = A.ctx, o = c.createOscillator(), g = c.createGain();
   o.type = 'sine'; o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.25);
   g.gain.setValueAtTime(big ? 0.4 : 0.22, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
   o.connect(g); g.connect(A.fx); o.start(t); o.stop(t + 0.32);
   // a pitched "ping" from the current chord, so explosions play along with the harmony
+  if (!ping) return;
   const p = c.createOscillator(), pg = c.createGain(); p.type = 'triangle'; p.frequency.value = mtof(note);
   pg.gain.setValueAtTime(0.07, t); pg.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
   p.connect(pg); pg.connect(A.fx); pg.connect(A.send); p.start(t); p.stop(t + 0.27);
@@ -151,6 +161,7 @@ const section = sb => sb < 8 ? 'intro' : sb < 16 ? 'build' : sb < 24 ? 'drop' : 
 const S = { bpm: 132, step: 0, T0: 0, n: 0, nextT: 0, running: false, latMs: 0 };
 
 function playStep(n, t) {
+  if (TR.on) return playTrackStep(n, t);
   const s = n % 16, bi = Math.floor(n / 16), sb = songBar(bi), sec = section(sb), ch = CH[sb % 4];
   const preDrop = (sb === 15 || sb === 31) && s >= 12;
   const kickOn = sec !== 'break' && !preDrop;
@@ -172,11 +183,128 @@ function playStep(n, t) {
   if (s === 0 && sb === 12) riser(t, S.step * 64);
   if (s === 0 && sb === 26) riser(t, S.step * 96);
   if (s === 0 && sb === 16) noiseHit(t, 1.6, 0.12, 'highpass', 5000, A.drums);   // crash on the drop
-  qPush({ t, kind: 'step', s, sb, sec, n });
+  const btd = sb === 14 || sb === 30 ? 2 : sb === 15 || sb === 31 ? 1 : 0;
+  qPush({ t, kind: 'step', s, sb, sec, n, btd, pre: preDrop, phr: sb % 4 === 0, drop0: sb === 16 && s === 0 });
 }
+
+// ====================== YOUR OWN TRACK ======================
+// The file is read in the browser and never uploaded. We find the tempo from the kick drum,
+// where bars and 4-bar phrases start, and which parts are drops (loud, kick) or breakdowns (no kick).
+const TR = { on: false, buf: null, name: '', feat: null, bpm: 0, d: 0, poff: 0, nb: 0, secs: [], btd: [], click: false, src: null };
+async function renderMono(buf, lp) {
+  const sr = 11025, oc = new OfflineAudioContext(1, Math.ceil(buf.duration * sr), sr), s = oc.createBufferSource();
+  s.buffer = buf; let node = s;
+  if (lp) { const f = oc.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; s.connect(f); node = f; }
+  node.connect(oc.destination); s.start();
+  return (await oc.startRendering()).getChannelData(0);
+}
+async function trackFeatures(buf) {
+  const HOP = 256, low = await renderMono(buf, 150), full = await renderMono(buf, 0);
+  const n = Math.floor(low.length / HOP), L = new Float32Array(n), F = new Float32Array(n), O = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let a = 0, b = 0; for (let j = i * HOP; j < (i + 1) * HOP; j++) { a += low[j] * low[j]; b += full[j] * full[j]; }
+    L[i] = Math.sqrt(a / HOP); F[i] = Math.sqrt(b / HOP);
+  }
+  for (let i = 1; i < n; i++) O[i] = Math.max(0, L[i] - L[i - 1]);   // kick "attacks"
+  return { L, F, O, hop: HOP / 11025, n, dur: buf.duration };
+}
+// Score a beat grid: how much kick-attack energy lands on its beats
+function gridScore(f, period, phase) {
+  const { O, hop, n } = f; let s = 0;
+  for (let t = phase; t < (n - 2) * hop; t += period) { const x = t / hop, i = Math.floor(x), u = x - i; s += O[i] * (1 - u) + O[i + 1] * u; }
+  return s;
+}
+function findTempo(f) {
+  let best = { s: -1 };
+  for (let bpm = 110; bpm <= 150; bpm += 0.25) {
+    const P = 60 / bpm;
+    for (let k = 0; k < 32; k++) { const ph = P * k / 32, s = gridScore(f, P, ph); if (s > best.s) best = { s, bpm, ph }; }
+  }
+  const c = best;
+  for (let bpm = c.bpm - 0.4; bpm <= c.bpm + 0.4; bpm += 0.01) {
+    const P = 60 / bpm;
+    for (let k = -12; k <= 12; k++) { const ph = c.ph + P * k / 96; if (ph < 0) continue; const s = gridScore(f, P, ph); if (s > best.s) best = { s, bpm, ph }; }
+  }
+  return { bpm: Math.round(best.bpm * 100) / 100, b0: best.ph % (60 / best.bpm) };
+}
+const meanOver = (arr, f, t0, t1) => { let s = 0, c = 0; for (let i = Math.max(0, Math.floor(t0 / f.hop)); i < Math.min(f.n, Math.floor(t1 / f.hop)); i++) { s += arr[i]; c++; } return c ? s / c : 0; };
+// Bars start where the music changes most: compare the bar after each candidate start with the bar before it
+function findDownbeat(f, bpm, b0) {
+  const P = 60 / bpm, nbt = Math.floor((f.dur - b0) / P), E = [], Lb = [];
+  for (let i = 0; i < nbt; i++) { const t = b0 + i * P; E.push(meanOver(f.F, f, t, t + P)); Lb.push(meanOver(f.L, f, t, t + P)); }
+  const mE = E.reduce((a, b) => a + b, 0) / nbt || 1, mL = Lb.reduce((a, b) => a + b, 0) / nbt || 1, sc = [0, 0, 0, 0];
+  const win = (a, i, j) => { let s = 0; for (let q = i; q < j; q++) s += a[q]; return s / (j - i); };
+  for (let i = 4; i + 4 <= nbt; i++) sc[i % 4] += Math.abs(win(E, i, i + 4) - win(E, i - 4, i)) / mE + Math.abs(win(Lb, i, i + 4) - win(Lb, i - 4, i)) / mL;
+  return b0 + sc.indexOf(Math.max(...sc)) * P;
+}
+function buildMap() {
+  const f = TR.feat, P = 60 / TR.bpm, bar = P * 4;
+  TR.nb = Math.max(4, Math.floor((f.dur - TR.d) / bar));
+  const BL = [], BF = [];
+  for (let b = 0; b < TR.nb; b++) { const t = TR.d + b * bar; BL.push(meanOver(f.L, f, t, t + bar)); BF.push(meanOver(f.F, f, t, t + bar)); }
+  const p90 = a => a.slice().sort((x, y) => x - y)[Math.floor(a.length * 0.9)] || 1;
+  const pL = p90(BL), pF = p90(BF), nL = BL.map(x => x / pL), nF = BF.map(x => x / pF);
+  // which bar of each 4 starts a phrase: the one where the sound changes most
+  const sc = [0, 0, 0, 0];
+  for (let b = 1; b < TR.nb; b++) sc[b % 4] += Math.abs(nL[b] - nL[b - 1]) + Math.abs(nF[b] - nF[b - 1]);
+  const first = sc.indexOf(Math.max(...sc)); TR.poff = (4 - first) % 4;
+  TR.secs = []; TR.btd = new Array(TR.nb).fill(0);
+  for (let g = -TR.poff; g < TR.nb; g += 4) {                    // classify each 4-bar phrase
+    const bs = []; for (let b = Math.max(0, g); b < Math.min(TR.nb, g + 4); b++) bs.push(b);
+    if (!bs.length) continue;
+    const l = bs.reduce((a, b) => a + nL[b], 0) / bs.length, fl = bs.reduce((a, b) => a + nF[b], 0) / bs.length;
+    const sec = l < 0.45 ? 'break' : fl > 0.88 ? 'drop' : 'build';
+    for (const b of bs) TR.secs[b] = sec;
+  }
+  for (let b = 0; b < TR.nb && TR.secs[b] === 'build'; b++) TR.secs[b] = 'intro';
+  for (let j = 1; j < TR.nb; j++) if (TR.secs[j] === 'drop' && TR.secs[j - 1] !== 'drop' && TR.secs[j - 1] !== 'rise')
+    for (let k = 1; k <= 2 && j - k >= 0; k++) if (TR.secs[j - k] !== 'drop') { TR.secs[j - k] = 'rise'; TR.btd[j - k] = k; }
+}
+function playTrackStep(n, t) {
+  const s = n % 16, bar = Math.floor(n / 16) % TR.nb, sec = TR.secs[bar], btd = TR.btd[bar];
+  if (TR.click && s % 4 === 0 && !muted) {
+    const o = A.ctx.createOscillator(), g = A.ctx.createGain(); o.type = 'square'; o.frequency.value = s === 0 ? 2000 : 1300;
+    g.gain.setValueAtTime(0.08, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.04); o.connect(g); g.connect(A.fx); o.start(t); o.stop(t + 0.05);
+  }
+  qPush({ t, kind: 'step', s, sb: bar, sec, n, btd, pre: btd === 1 && s >= 12, phr: (bar + TR.poff) % 4 === 0,
+    drop0: s === 0 && sec === 'drop' && TR.secs[(bar + TR.nb - 1) % TR.nb] !== 'drop' });
+}
+function trackInfo() {
+  const c = {}; TR.secs.forEach(x => c[x] = (c[x] || 0) + 1);
+  return `${TR.name}: ${TR.bpm.toFixed(2)} BPM, ${TR.nb} bars. Drop ${c.drop || 0}, breakdown ${c.break || 0}, build ${(c.build || 0) + (c.intro || 0)}, rise ${c.rise || 0} bars.`;
+}
+async function loadTrack(file) {
+  const st = document.getElementById('tstat'); st.style.display = ''; st.textContent = 'Reading and analysing the track…';
+  try {
+    audioInit();
+    const ab = await file.arrayBuffer();
+    TR.buf = await new Promise((res, rej) => A.ctx.decodeAudioData(ab, res, rej));
+    TR.name = file.name.replace(/\.[^.]+$/, '');
+    TR.feat = await trackFeatures(TR.buf);
+    const tp = findTempo(TR.feat); TR.bpm = tp.bpm; TR.d = findDownbeat(TR.feat, tp.bpm, tp.b0);
+    buildMap(); TR.on = true; showTune();
+  } catch (err) { st.textContent = 'Could not read that file (' + (err && err.message || err) + '). Try an MP3, M4A or WAV.'; TR.on = false; showTune(); }
+}
+function showTune() {
+  document.getElementById('tune').style.display = TR.on ? 'flex' : 'none';
+  document.getElementById('tempoRow').style.display = TR.on ? 'none' : '';
+  if (TR.on) document.getElementById('tstat').textContent = trackInfo();
+  document.getElementById('tb').textContent = TR.on ? TR.bpm.toFixed(2) + ' BPM' : '';
+  document.getElementById('clk').textContent = TR.click ? 'ON' : 'OFF';
+}
+
 function startSong() {
-  S.step = 60 / S.bpm / 4; S.T0 = A.ctx.currentTime + 0.2; S.n = 0; S.nextT = S.T0; S.running = true;
+  if (TR.on) S.bpm = TR.bpm;
+  S.step = 60 / S.bpm / 4; S.n = 0; S.running = true;
   A.delay.delayTime.value = S.step * 3;
+  if (TR.on) {
+    const at = A.ctx.currentTime + 0.3, src = A.ctx.createBufferSource(), bar = S.step * 16;
+    src.buffer = TR.buf; src.loop = true; src.loopStart = TR.d; src.loopEnd = TR.d + TR.nb * bar;   // loops on a bar line
+    if (!A.track) { A.track = A.ctx.createGain(); A.track.connect(A.ctx.destination); }
+    A.track.gain.value = muted ? 0 : 1;
+    src.connect(A.track); src.start(at); TR.src = src; S.T0 = at + TR.d;
+  } else S.T0 = A.ctx.currentTime + 0.2;
+  S.nextT = S.T0;
 }
 function scheduler() {
   if (!S.running || !A.ctx) return;
@@ -282,25 +410,25 @@ function ringShot(e, n, spd, off = 0) {
 // Gameplay driven by the music: runs exactly when each 16th note is heard.
 function onStep(e) {
   cur = e;
-  if (e.s % 4 === 0 && e.sec !== 'break' && !((e.sb === 15 || e.sb === 31) && e.s >= 12)) pulse = 1;
+  if (e.s % 4 === 0 && e.sec !== 'break' && !e.pre) pulse = 1;
   if (e.s % 4 === 2 && e.sec !== 'break') pulseHat = 1;
   if (!sync) return;
   const b = beatAt(e.t);
-  if (e.s === 0 && e.sb % 4 === 0 && e.sec !== 'break') spawnSquad({ intro: 5, build: 7, drop: 9, rise: 7 }[e.sec], b);
-  if (e.s === 0 && e.sb === 16) { for (const x of enemies) if (!x.dying) x.flash = 1; }
+  if (e.s === 0 && e.phr && e.sec !== 'break' && enemies.length < 40) spawnSquad({ intro: 5, build: 7, drop: 9, rise: 7 }[e.sec], b);
+  if (e.drop0) { for (const x of enemies) if (!x.dying) x.flash = 1; }
   switch (e.sec) {
     case 'intro': if (e.s === 0) shooters(1).forEach(x => aimed(x, 140)); break;
     case 'build':
-      if (e.sb >= 14 ? e.s % 2 === 0 : e.s % 4 === 0) shooters(1).forEach(x => aimed(x, 150)); break;
+      if (e.btd ? e.s % 2 === 0 : e.s % 4 === 0) shooters(1).forEach(x => aimed(x, 150)); break;
     case 'drop':
       if (e.s % 4 === 0) shooters(2).forEach(x => aimed(x, 165));                       // on the kick
       if (e.s % 4 === 2) shooters(1).forEach(x => ebul.push({ x: x.x, y: x.y + 8, vx: 0, vy: 190 }));  // on the offbeat hat
       if (e.s === 0 && e.sb % 2 === 0) shooters(1).forEach(x => ringShot(x, 12, 105));   // ring on the downbeat
       break;
     case 'rise':
-      if (e.sb < 30 && e.s % 4 === 0) shooters(1).forEach(x => aimed(x, 150));
-      if (e.sb === 30 && e.s % 2 === 0) shooters(1).forEach(x => aimed(x, 155));
-      if (e.sb === 31) { const x = shooters(1)[0]; if (x) ringShot(x, 3, 120, e.s * 0.45); }  // spiral on the snare roll
+      if (e.btd !== 1 && e.btd !== 2 && e.s % 4 === 0) shooters(1).forEach(x => aimed(x, 150));
+      if (e.btd === 2 && e.s % 2 === 0) shooters(1).forEach(x => aimed(x, 155));
+      if (e.btd === 1) { const x = shooters(1)[0]; if (x) ringShot(x, 3, 120, e.s * 0.45); }  // spiral on the snare roll
       break;
   }
 }
@@ -327,7 +455,7 @@ function pop(e) {
 }
 
 // ====================== INPUT ======================
-const btnSync = { x: W - 96, y: H - 44, w: 86, h: 32 }, btnMute = { x: 10, y: H - 44, w: 70, h: 32 };
+const btnSync = { x: W - 96, y: H - 44, w: 86, h: 32 }, btnMute = { x: 10, y: H - 44, w: 70, h: 32 }, btnMenu = { x: W / 2 - 35, y: H - 44, w: 70, h: 32 };
 const inBtn = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 function toGame(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H]; }
 let drag = null;
@@ -335,6 +463,7 @@ cv.addEventListener('pointerdown', ev => {
   if (!started) return; const [x, y] = toGame(ev);
   if (inBtn(btnSync, x, y)) { toggleSync(); return; }
   if (inBtn(btnMute, x, y)) { toggleMute(); return; }
+  if (inBtn(btnMenu, x, y)) { toMenu(); return; }
   drag = { px: x, py: y, sx: P.tx, sy: P.ty };
 });
 addEventListener('pointermove', ev => {
@@ -350,7 +479,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => keys[e.key] = false);
 function toggleSync() { sync = !sync; freeSpawn = 1; }
-function toggleMute() { muted = !muted; if (A.master) A.master.gain.value = muted ? 0 : 0.75; }
+function toggleMute() { muted = !muted; if (A.master) A.master.gain.value = muted ? 0 : 0.75; if (A.track) A.track.gain.value = muted ? 0 : 1; }
 
 // Start screen
 document.querySelectorAll('[data-bpm]').forEach(b => b.onclick = () => {
@@ -360,8 +489,28 @@ const lv = document.getElementById('lv');
 document.getElementById('lm').onclick = () => { S.latMs = Math.max(0, S.latMs - 20); lv.textContent = S.latMs + ' ms'; };
 document.getElementById('lp').onclick = () => { S.latMs = Math.min(400, S.latMs + 20); lv.textContent = S.latMs + ' ms'; };
 document.getElementById('go').onclick = () => {
-  makeSprites(); audioInit(); startSong(); started = true; document.getElementById('ui').style.display = 'none';
+  makeSprites(); audioInit(); resetGame(); startSong(); started = true; document.getElementById('ui').style.display = 'none';
 };
+const fileIn = document.getElementById('file');
+document.getElementById('trk').onclick = () => fileIn.click();
+fileIn.onchange = () => { if (fileIn.files[0]) loadTrack(fileIn.files[0]); };
+document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => {
+  const P4 = 60 / TR.bpm, a = b.dataset.t;
+  if (a === 'bpm-' || a === 'bpm+') { TR.bpm = Math.round((TR.bpm + (a === 'bpm+' ? 0.1 : -0.1)) * 100) / 100; buildMap(); }
+  if (a === 'sh-' || a === 'sh+') { TR.d += a === 'sh+' ? 0.01 : -0.01; if (TR.d < 0) TR.d += P4 * 4; buildMap(); }
+  if (a === 'db-' || a === 'db+') { TR.d += a === 'db+' ? P4 : -P4; if (TR.d < 0) TR.d += P4 * 4; buildMap(); }
+  if (a === 'click') TR.click = !TR.click;
+  if (a === 'builtin') { TR.on = false; document.getElementById('tstat').style.display = 'none'; }
+  showTune();
+});
+function resetGame() {
+  shots = []; ebul = []; enemies = []; parts = []; rings = []; Q.length = 0;
+  squads = score = chain = hits = kills = 0; P.inv = 0; cur = { sb: 0, s: 0, sec: 'intro', n: 0 };
+}
+function toMenu() {
+  if (TR.src) { try { TR.src.stop(); } catch (e) {} TR.src = null; }
+  S.running = false; started = false; resetGame(); document.getElementById('ui').style.display = 'flex';
+}
 
 // ====================== UPDATE ======================
 function update(dt) {
@@ -455,7 +604,7 @@ function draw(b) {
   // HUD
   cx.font = '700 13px system-ui, sans-serif'; cx.textBaseline = 'top'; cx.fillStyle = '#e8e0ff';
   const barNo = Math.floor(cur.n / 16) + 1, beatNo = Math.floor((cur.n % 16) / 4) + 1;
-  cx.fillText(`${S.bpm} BPM   BAR ${barNo}.${beatNo}   ${cur.sec.toUpperCase()}`, 10, 12);
+  cx.fillText(`${TR.on ? S.bpm.toFixed(1) : S.bpm} BPM   BAR ${barNo}.${beatNo}   ${cur.sec.toUpperCase()}`, 10, 12);
   cx.textAlign = 'right'; cx.fillText(`${score}`, W - 10, 12);
   cx.fillStyle = '#8f86b0'; cx.fillText(`chain ${chain}   hits ${hits}`, W - 10, 30); cx.textAlign = 'left';
   // phrase meter: 16 beats = one 4-bar phrase; a new swarm arrives when it fills
@@ -465,6 +614,7 @@ function draw(b) {
   // buttons
   drawBtn(btnSync, sync ? 'SYNC: ON' : 'SYNC: OFF', sync ? '#3ff5ff' : '#ffb13f');
   drawBtn(btnMute, muted ? 'UNMUTE' : 'MUTE', '#8f86b0');
+  drawBtn(btnMenu, 'MENU', '#8f86b0');
 }
 function drawBtn(bt, label, col) {
   cx.fillStyle = '#120a22cc'; cx.strokeStyle = col; cx.lineWidth = 2;
@@ -482,7 +632,7 @@ function frame(ts) {
 requestAnimationFrame(frame);
 
 // for automated checks
-window.__rt = { S, Q, get enemies() { return enemies.length; }, get bullets() { return ebul.length; }, get kills() { return kills; }, get cur() { return cur; }, get sync() { return sync; } };
+window.__rt = { S, Q, TR, loadTrack, get enemies() { return enemies.length; }, get bullets() { return ebul.length; }, get kills() { return kills; }, get cur() { return cur; }, get sync() { return sync; } };
 </script>
 </body>
 </html>
