@@ -54,11 +54,11 @@ const V2 = (x, y) => new Phaser.Math.Vector2(x, y);
 
 const COLORS = { drone: 0x5ff2ff, sniper: 0xff5fd2, tank: 0xffb84d, kamikaze: 0xff4d6d, splitter: 0xb6ff5f, mini: 0xd8ff8a, boss: 0xff5fd2, bwing: 0x5ff2ff, bjaw: 0xff5fd2, bpod: 0xffb84d };
 const ENEMY = {
-  drone:    { hp: 2,  score: 100, gems: 2, fire: 5.5, r: 18 },
-  sniper:   { hp: 3,  score: 150, gems: 3, fire: 3.2, r: 16 },
-  tank:     { hp: 10, score: 400, gems: 6, fire: 3.6, r: 26 },
+  drone:    { hp: 3,  score: 100, gems: 2, fire: 5.5, r: 18 },
+  sniper:   { hp: 4,  score: 150, gems: 3, fire: 3.2, r: 16 },
+  tank:     { hp: 14, score: 400, gems: 6, fire: 3.6, r: 26 },
   kamikaze: { hp: 4,  score: 150, gems: 2, fire: 0,   r: 15 },
-  splitter: { hp: 4,  score: 200, gems: 3, fire: 5,   r: 20 },
+  splitter: { hp: 6,  score: 200, gems: 3, fire: 5,   r: 20 },
   mini:     { hp: 1,  score: 50,  gems: 1, fire: 0,   r: 10 },
   bwing:    { hp: 36, score: 800, gems: 8, fire: 2.6, r: 30 },
   bjaw:     { hp: 28, score: 700, gems: 6, fire: 1.9, r: 20 },
@@ -630,6 +630,16 @@ function makeTextures(s) {
     poly(c, [[98, 108], [122, 108], [118, 124], [102, 124]], '#ff5fd2');
   });
 
+  // the boss's outer armour: honeycomb plates over the body
+  T('bossArmor', 220, 130, c => {
+    c.save(); c.shadowColor = '#c8d4ff'; c.shadowBlur = 8;
+    const hex = (x, y, r) => { c.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i + Math.PI / 6; c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } c.closePath(); };
+    for (const [x, y] of [[110, 62], [86, 48], [134, 48], [86, 76], [134, 76], [62, 62], [158, 62], [110, 34], [110, 90]]) {
+      hex(x, y, 15); c.fillStyle = 'rgba(70,80,120,0.85)'; c.fill(); c.strokeStyle = '#c8d4ff'; c.lineWidth = 2; c.stroke();
+    }
+    c.restore();
+  });
+
   // breakable boss parts
   T('bwing', 84, 70, c => {
     const g = c.createLinearGradient(0, 0, 84, 70); g.addColorStop(0, '#0c3446'); g.addColorStop(1, '#071420');
@@ -847,10 +857,10 @@ class Game extends Phaser.Scene {
   // ---------- flow ----------
   newGame() {
     this.titleUI.setVisible(false); this.overUI.setVisible(false); this.hudC.setVisible(true);
-    Object.assign(this, { state: 'play', score: 0, lives: 3, shield: 0, bombs: 2, power: 1, weapon: 'spread', credits: 0,
+    Object.assign(this, { state: 'play', score: 0, lives: 3, shield: 0, bombs: 2, power: 1, pcharge: 0, weapon: 'spread', credits: 0,
       combo: 0, comboT: 0, level: this.lvlSel, wave: 1 + (this.lvlSel - 1) * 3, invuln: 1, dead: false, paused: false, boss: null, fireT: 0, missT: 0.5, diveT: 3, waveRunning: false });
     this.up = { rate: 0, missile: 0, magnet: 0 };
-    this.enemies.forEach(e => e.destroy()); this.enemies = [];
+    this.enemies.forEach(e => { (e.extras || []).forEach(x => x.destroy()); e.destroy(); }); this.enemies = [];
     this.pShots.clear(); this.eShots.clear(); this.pickups.clear();
     this.player.setVisible(true).setPosition(W / 2, H - 220).setAlpha(1);
     this.target = { x: W / 2, y: H - 220 }; this.vel = { x: 0, y: 0 };
@@ -875,7 +885,7 @@ class Game extends Phaser.Scene {
   }
   levelEnd() {
     if (this.state !== 'play' || this.dead) return;
-    this.enemies.forEach(e => e.destroy()); this.enemies = []; this.spawnQ = []; this.boss = null; this.queue = []; this.waveRunning = false;
+    this.enemies.forEach(e => { (e.extras || []).forEach(x => x.destroy()); e.destroy(); }); this.enemies = []; this.spawnQ = []; this.boss = null; this.queue = []; this.waveRunning = false;
     this.eShots.clear();
     this.banner('LEVEL CLEAR', Mus.song ? `"${Mus.song.name}" complete` : null, '#5ff2ff');
     this.state = 'clear';
@@ -1081,7 +1091,7 @@ class Game extends Phaser.Scene {
   }
   spawn(q) {
     if (q.kind === 'boss') return this.spawnBoss();
-    const s = ENEMY[q.kind], hpScale = 1 + (this.wave - 1) * 0.07;
+    const s = ENEMY[q.kind], hpScale = 1 + (this.wave - 1) * 0.1;
     const e = this.add.image(-100, -100, q.kind).setDepth(10);
     Object.assign(e, { kind: q.kind, hp: s.hp * hpScale, rx: s.r, ry: s.r, t: 0, flash: -1, fireT: s.fire * (0.5 + Math.random()), seed: Math.random() * 6 });
     if (q.col !== undefined) {
@@ -1101,7 +1111,10 @@ class Game extends Phaser.Scene {
   }
   spawnBoss() {
     const e = this.add.image(W / 2, -140, 'boss').setDepth(11);
-    const hp = 220 + this.level * 90;
+    const hp = 260 + this.level * 110, armor = 300 + this.level * 120;
+    e.armorImg = this.add.image(e.x, e.y, 'bossArmor').setDepth(11.5);
+    e.coreGlow = this.add.image(e.x, e.y, 'spark').setDepth(11.4).setBlendMode(Phaser.BlendModes.ADD).setTint(0xff4d6d).setScale(0).setAlpha(0);
+    Object.assign(e, { armor, maxArmor: armor, extras: [e.armorImg, e.coreGlow] });
     Object.assign(e, { kind: 'boss', hp, maxHp: hp, rx: 92, ry: 46, t: 0, flash: -1, state: 'bossIn', phase: 1, a: 2, b: 3, c: 3, ang: 0, spin: 0 });
     this.enemies.push(e); this.boss = e;
     // wings, mandibles and pods can be shot off; each has its own attack
@@ -1139,13 +1152,15 @@ class Game extends Phaser.Scene {
   }
   updateBoss(e, dt) {
     if (e.state === 'bossIn') {                                     // flies in and fights as soon as it arrives; it can be hit straight away
-      e.y += (190 - e.y) * Math.min(1, dt * 1.8);
+      e.y += (190 - e.y) * Math.min(1, dt * 1.8); e.armorImg.setPosition(e.x, e.y);
       if (Math.abs(e.y - 190) < 4) { e.state = 'boss'; e.t = 0; this.startPhase(e, 1); }
       return;
     }
     const amp = (e.parts || []).some(q => q.kind === 'bwing' && !q.dead) ? 92 : 150;   // narrower sway while the wings are on, so they stay on screen
     e.x = W / 2 + Math.sin(e.t * 0.55) * amp; e.y = 190 + Math.sin(e.t * 1.1) * 18;
-    const frac = e.hp / e.maxHp, ph = frac > 0.66 ? 1 : frac > 0.33 ? 2 : 3;
+    e.armorImg.setPosition(e.x, e.y);
+    if (e.armor <= 0) e.coreGlow.setPosition(e.x, e.y - 3).setScale(3.2 + Math.sin(this.t * 9) * 0.6).setAlpha(0.85);
+    const ph = e.armor > 0 ? 1 : e.hp / e.maxHp > 0.5 ? 2 : 3;
     if (ph !== e.phase) {
       this.endPhase(e, e.phase);
       e.phase = ph; Mus.bossPhase = ph; this.cameras.main.shake(350, 0.012); this.flash(0.35); Snd.play('phase', Mus.on ? Mus.nextGrid(4) : 0);
@@ -1181,9 +1196,17 @@ class Game extends Phaser.Scene {
       Snd.play('power');
     }
   }
+  armorBreak(e) {
+    e.armor = 0; e.armorImg.setVisible(false);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; this.explode(e.x + Math.cos(a) * 50, e.y + Math.sin(a) * 30, 0xc8d4ff, 14); }
+    this.shock(e.x, e.y, 0xc8d4ff, 3); this.cameras.main.shake(500, 0.016); this.flash(0.5); this.hitStop = 0.08;
+    Snd.play('bigboom', Mus.on ? Mus.nextGrid() : 0);
+    for (let i = 0; i < 15; i++) this.drop(e.x + rand(-60, 60), e.y + rand(-20, 30), 'gem');
+    this.popup(e.x, e.y + 90, 'CORE EXPOSED', '#ff4d6d', 26);
+  }
   startPhase(e, ph) {
     e.phaseHit = false;
-    this.banner('PHASE ' + ['I', 'II', 'III'][ph - 1], ['BROOD SWARM', 'COMB LATTICE', 'ROYAL FRENZY'][ph - 1], ph === 3 ? '#ff4d6d' : '#ff5fd2');
+    this.banner('PHASE ' + ['I', 'II', 'III'][ph - 1], ['ARMOURED BROOD', 'EXPOSED CORE', 'ROYAL FRENZY'][ph - 1], ph === 3 ? '#ff4d6d' : '#ff5fd2');
   }
   // clearing a phase without being hit pays a flawless bonus
   endPhase(e, ph) {
@@ -1195,13 +1218,20 @@ class Game extends Phaser.Scene {
   }
   damage(e, d, x, y) {
     if (e.dead) return;
+    if (e.kind === 'boss' && e.armor > 0) {                          // shots chip the armour first; the core is untouchable
+      e.armor -= d;
+      e.armorImg.setAlpha(0.35 + 0.65 * Math.max(0, e.armor / e.maxArmor)).setTint(e.armor / e.maxArmor < 0.35 ? 0xffb0b0 : 0xffffff);
+      this.hitFx.explode(1, x, y); if (Snd.ctx && Snd.gap('armor', 0.07)) Snd.hit('clave', Snd.ctx.currentTime, 0.12, Snd.fx, 1.6);
+      if (e.armor <= 0) this.armorBreak(e);
+      return;
+    }
     e.hp -= d;
     if (e.flash < -0.07) { e.setTintFill(0xffffff); e.tinted = true; e.flash = 0.04; }
     this.hitFx.explode(2, x, y); Snd.play('hit');
     if (e.hp <= 0) this.killEnemy(e);
   }
   killEnemy(e) {
-    e.dead = true; e.setVisible(false);
+    e.dead = true; e.setVisible(false); (e.extras || []).forEach(x => x.setVisible(false));
     const col = COLORS[e.kind], s = ENEMY[e.kind];
     this.combo++; this.comboT = 2.2;
     const m = this.mult();
@@ -1237,10 +1267,10 @@ class Game extends Phaser.Scene {
     }
     if (e.host) this.partBroken(e);
     const r = Math.random(), boost = big ? 4 : 1;
-    if (r < 0.06 * boost) this.drop(e.x, e.y, 'P');
-    else if (r < 0.085 * boost) this.drop(e.x, e.y, this.weapon === 'spread' ? 'L' : 'S');
-    else if (r < 0.1 * boost) this.drop(e.x, e.y, 'H');
-    else if (r < 0.112 * boost) this.drop(e.x, e.y, 'B');
+    if (r < 0.045 * boost) this.drop(e.x, e.y, 'P');
+    else if (r < 0.065 * boost) this.drop(e.x, e.y, this.weapon === 'spread' ? 'L' : 'S');
+    else if (r < 0.08 * boost) this.drop(e.x, e.y, 'H');
+    else if (r < 0.092 * boost) this.drop(e.x, e.y, 'B');
     if (e.kind === 'splitter') { this.spawnMini(e.x - 12, e.y, -1); this.spawnMini(e.x + 12, e.y, 1); }
   }
   drop(x, y, kind) {
@@ -1255,16 +1285,23 @@ class Game extends Phaser.Scene {
     if (p.kind === 'gem') { this.credits++; Snd.play('gem'); this.hitFx.explode(2, x, y); return; }
     Snd.play('power'); this.shock(x, y, 0xffd166, 1);
     switch (p.kind) {
-      case 'P': if (this.power < 5) { this.power++; this.popup(x, y, 'POWER UP'); } else { this.addScore(1000); this.popup(x, y, 'MAX POWER +1000'); } break;
+      case 'P': this.charge(x, y); break;
       case 'S': case 'L': {
         const w = p.kind === 'S' ? 'spread' : 'laser';
-        if (this.weapon === w) { this.power = Math.min(5, this.power + 1); this.popup(x, y, 'POWER UP'); }
+        if (this.weapon === w) this.charge(x, y);
         else { this.weapon = w; this.popup(x, y, w === 'laser' ? 'PIERCING LASER' : 'SPREAD SHOT', w === 'laser' ? '#5ff2ff' : '#ff8a3d'); }
         break;
       }
       case 'H': this.shield = Math.min(3, this.shield + 1); this.popup(x, y, 'SHIELD', '#8fb0ff'); break;
       case 'B': this.bombs = Math.min(5, this.bombs + 1); this.popup(x, y, 'NOVA BOMB', '#ff5fd2'); break;
     }
+  }
+  // power-ups fill a charge; each weapon level needs one more than the last (1, 2, 3, 4)
+  charge(x, y) {
+    if (this.power >= 5) { this.addScore(1000); this.popup(x, y, 'MAX POWER +1000'); return; }
+    this.pcharge++;
+    if (this.pcharge >= this.power) { this.power++; this.pcharge = 0; this.popup(x, y, 'POWER UP  LV ' + this.power); }
+    else this.popup(x, y, `POWER ${this.pcharge}/${this.power}`, '#ffd166', 16);
   }
   playerHit() {
     if (this.dead || this.invuln > 0) return;
@@ -1274,7 +1311,7 @@ class Game extends Phaser.Scene {
       this.shield--; this.invuln = 1.2; Snd.play('shieldHit');
       this.shock(p.x, p.y, 0x5ff2ff, 1.6); this.cameras.main.shake(120, 0.006); return;
     }
-    this.lives--; this.combo = 0; this.power = Math.max(1, this.power - 1);
+    this.lives--; this.combo = 0; this.power = Math.max(1, this.power - 1); this.pcharge = 0;
     this.explode(p.x, p.y, 0xffd166, 50); this.shock(p.x, p.y, 0xffd166, 2.6);
     Snd.play('die'); this.cameras.main.shake(400, 0.02); this.hitStop = 0.12; this.flash(0.3);
     this.eShots.each(b => this.eShots.kill(b));
@@ -1467,7 +1504,7 @@ class Game extends Phaser.Scene {
     });
 
     // ---- cleanup and wave end
-    this.enemies = this.enemies.filter(e => { if (e.dead || e.gone) { e.destroy(); return false; } return true; });
+    this.enemies = this.enemies.filter(e => { if (e.dead || e.gone) { (e.extras || []).forEach(x => x.destroy()); e.destroy(); return false; } return true; });
     if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; }
     if (this.waveRunning && !this.queue.length && !this.enemies.length && !this.dead) {
       this.waveRunning = false;
@@ -1481,7 +1518,7 @@ class Game extends Phaser.Scene {
     h.hi.setText(Math.max(this.hi, this.score).toLocaleString());
     h.wave.setText(String(this.level));
     h.mult.setText(this.combo > 1 ? `x${m}   CHAIN ${this.combo}` : '').setColor(m > 1 ? '#ffd166' : '#8a83b8');
-    h.weapon.setText(`${this.weapon === 'laser' ? 'LASER' : 'SPREAD'}  LV ${this.power}${this.up.missile ? '  + SEEKERS' : ''}${this.focus ? '   FOCUS' : ''}`);
+    h.weapon.setText(`${this.weapon === 'laser' ? 'LASER' : 'SPREAD'}  LV ${this.power}${this.power < 5 ? '  ' + '▰'.repeat(this.pcharge) + '▱'.repeat(this.power - this.pcharge) : ''}${this.up.missile ? '  + SEEKERS' : ''}${this.focus ? '   FOCUS' : ''}`);
     h.credits.setText(`◆ ${this.credits}`);
     h.lives.forEach((im, i) => im.setVisible(i < this.lives));
     h.shield.setText(this.shield ? `SHIELD ×${this.shield}` : '');
@@ -1494,9 +1531,9 @@ class Game extends Phaser.Scene {
     } else h.track.setText('');
     const g = this.bossBar; g.clear();
     if (this.boss && !this.boss.dead) {
-      const f = Math.max(0, this.boss.hp / this.boss.maxHp);
+      const bs = this.boss, arm = bs.armor > 0, f = arm ? bs.armor / bs.maxArmor : Math.max(0, bs.hp / bs.maxHp);
       g.fillStyle(0x120d33, 0.9); g.fillRect(40, 122, W - 80, 10);
-      g.fillStyle(f > 0.66 ? 0xff5fd2 : f > 0.33 ? 0xffb84d : 0xff4d6d, 1); g.fillRect(40, 122, (W - 80) * f, 10);
+      g.fillStyle(arm ? 0xc8d4ff : f > 0.5 ? 0xff5fd2 : 0xff4d6d, 1); g.fillRect(40, 122, (W - 80) * f, 10);
       g.lineStyle(1.5, 0xff5fd2, 0.6); g.strokeRect(40, 122, W - 80, 10);
     }
   }
