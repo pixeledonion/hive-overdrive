@@ -260,47 +260,51 @@ const Snd = {
 const NAME_A = ['Amber', 'Neon', 'Velvet', 'Solar', 'Crystal', 'Midnight', 'Electric', 'Golden', 'Phantom', 'Liquid', 'Silver', 'Ultra', 'Hollow', 'Prism'];
 const NAME_B = ['Hive', 'Swarm', 'Nectar', 'Drone', 'Comb', 'Pulse', 'Sting', 'Queen', 'Wings', 'Pollen', 'Honey', 'Signal', 'Colony', 'Larva'];
 function makeSong(level) {
-  const boss = level % 4 === 0, tier = Math.floor((level - 1) / 4), R = rng(level * 7919 + 1234);
+  const R = rng(level * 7919 + 1234);
   const pick = a => a[Math.floor(R() * a.length)], mask = (p) => Array.from({ length: 16 }, () => R() < p);
-  // easier levels are slower (progressive house), later ones faster (trance), boss levels are techno
-  const bpm = Math.min(152, boss ? 136 + tier * 3 : [122, 126, 130][(level - 1) % 4] + tier * 2);
-  const scaleName = boss ? pick(['phrygian', 'minor']) : pick(['minor', 'minor', 'dorian']);
+  // early levels are slower (progressive house) and each level gets a little faster (into trance)
+  const bpm = Math.min(140, 122 + (level - 1) * 3);
+  const scaleName = pick(['minor', 'minor', 'dorian']);
   const prog = pick([[0, 5, 2, 6], [0, 3, 5, 4], [0, 6, 5, 6], [0, 5, 3, 4], [0, 2, 5, 6], [0, 3, 6, 4]]);
-  const acid = Array.from({ length: 16 }, (_, i) => ({ on: i % 4 === 0 || R() < 0.55, deg: pick([0, 0, 0, 7, 3, 5, -2, 2]), acc: R() < 0.3, slide: R() < 0.25 }));
+  const acidPat = () => Array.from({ length: 16 }, (_, i) => ({ on: i % 4 === 0 || R() < 0.55, deg: pick([0, 0, 0, 7, 3, 5, -2, 2]), acc: R() < 0.3, slide: R() < 0.25 }));
   const melody = []; for (let i = 0; i < 32; i++) melody.push(i % 4 === 0 || R() < 0.3 ? pick([0, 2, 4, 4, 7, 6, 5, 9]) : -1);
-  const percName = pick(boss ? ['tomM', 'rim', 'cow'] : ['cow', 'rim', 'clave', 'cow', 'tomM']);
-  return {
-    level, boss, bpm, scale: SCALES[scaleName], scaleName, prog,
+  const song = {
+    level, bpm, scale: SCALES[scaleName], scaleName, prog,
     root: 33 + Math.floor(R() * 8),                                   // bass key: A1 to E2
-    kit: boss ? '909' : level % 2 ? '808' : '909',
+    kit: level % 2 ? '808' : '909',
     kickRate: 0.96 + R() * 0.08,
-    bass: boss ? 'acid' : level === 1 ? 'offbeat' : pick(['offbeat', 'rolling', 'rolling']),
-    lead: boss ? 'hoover' : pick(['stab', 'gate', 'stab', 'gate', 'arp']),
+    bass: level === 1 ? 'offbeat' : pick(['offbeat', 'rolling', 'rolling']),
+    lead: pick(['stab', 'gate', 'stab', 'gate', 'arp']),
     arp: Array.from({ length: 16 }, () => Math.floor(R() * 6)),
     stabs: pick([[0, 3, 6, 10, 12], [2, 6, 10, 14], [0, 6, 8, 14], [3, 6, 11, 14]]),
     gate: pick([[1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0], [1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 1], [1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1]]),
-    acid, melody, perc: { name: percName, mask: mask(boss ? 0.35 : 0.22) }, ghost: mask(0.18),
-    acidInDrops: boss || R() < 0.5,
+    acid: acidPat(), melody, perc: { name: pick(['cow', 'rim', 'clave', 'cow', 'tomM']), mask: mask(0.22) }, ghost: mask(0.18),
+    acidInDrops: R() < 0.5,
     name: `${pick(NAME_A)} ${pick(NAME_B)}`,
   };
+  // every level ends in a boss fight: harder, faster techno in the same key
+  song.next = {
+    ...song, isBoss: true, next: null, name: 'Broodmother',
+    bpm: Math.min(158, bpm + 14), kit: '909', bass: 'acid', lead: 'hoover', kickRate: 1,
+    scale: SCALES[pick(['phrygian', 'minor'])], prog: pick([[0, 0, 5, 6], [0, 1, 0, 6], [0, 0, 3, 1]]),
+    acid: acidPat(), perc: { name: pick(['tomM', 'rim']), mask: mask(0.35) }, acidInDrops: true,
+  };
+  return song;
 }
 // The hangar (shop) gets a slow, calm groove
-function hangarSong(level) { const s = makeSong(level + 1); return { ...s, boss: false, bpm: 100, kit: '808', lead: 'stab', hangar: true, name: 'Hangar' }; }
+function hangarSong(level) { const s = makeSong(level + 1); return { ...s, next: null, bpm: 100, kit: '808', lead: 'stab', hangar: true, name: 'Hangar' }; }
 
-// A 192-bar progressive trance arrangement (about 6 minutes) built in 4/8-bar blocks
+// A 60-bar level track (about 2 minutes) in 4/8-bar blocks, which then runs into the boss track
 function normalPlan() {
   const P = [];
   const add = (n, sec, f) => { for (let i = 0; i < n; i++) P.push({ sec, i, n, ...f(i) }); };
-  add(16, 'intro', i => ({ kick: 1, hat: i >= 8 ? 2 : i >= 4 ? 1 : 0, perc: i >= 8, bass: i >= 12 ? 1 : 0, crash: i === 0 }));
-  add(16, 'groove', i => ({ kick: 1, hat: 2, clap: true, perc: true, bass: i >= 8 ? 2 : 1, arp: 1, riser: i === 12 ? 4 : 0, roll: i >= 14 ? i - 13 : 0, btd: i >= 14 ? 16 - i : 0 }));
-  add(32, 'drop', i => ({ kick: 1, hat: 3, clap: true, perc: true, bass: 2, arp: 2, lead: true, pad: true, crash: i % 8 === 0 }));
-  add(16, 'groove', i => ({ kick: 1, hat: 2, clap: true, perc: true, bass: 2, acid: true, ghost: true, crash: i === 0 }));
-  add(16, 'break', i => ({ pad: true, melody: true, arp: 1, riser: 0 }));
-  add(8, 'rise', i => ({ pad: true, melody: true, arp: 1, kick: i >= 4 ? 1 : 0, riser: i === 0 ? 8 : 0, roll: i >= 6 ? i - 5 : 0, btd: i >= 6 ? 8 - i : 0 }));
-  add(32, 'drop', i => ({ kick: 1, hat: 3, clap: true, perc: true, bass: 2, arp: 2, lead: true, pad: true, acid: 'song', crash: i % 8 === 0 }));
-  add(8, 'groove', i => ({ kick: 1, hat: 1, bass: 2, ghost: true, roll: i >= 6 ? i - 5 : 0, btd: i >= 6 ? 8 - i : 0, riser: i === 4 ? 4 : 0 }));
-  add(32, 'drop', i => ({ kick: 1, hat: 3, clap: true, perc: true, bass: 2, arp: 2, lead: true, pad: true, acid: 'song', ghost: true, peak: true, crash: i % 8 === 0 }));
-  add(16, 'outro', i => ({ kick: 1, hat: i < 12 ? 2 : 1, perc: i < 8, bass: i < 8 ? 1 : 0, pad: i < 8 }));
+  add(8, 'intro', i => ({ kick: 1, hat: i >= 4 ? 2 : 1, perc: i >= 4, bass: i >= 4 ? 1 : 0, crash: i === 0 }));
+  add(8, 'groove', i => ({ kick: 1, hat: 2, clap: true, perc: true, bass: i >= 4 ? 2 : 1, arp: 1, riser: i === 4 ? 4 : 0, roll: i >= 6 ? i - 5 : 0, btd: i >= 6 ? 8 - i : 0 }));
+  add(16, 'drop', i => ({ kick: 1, hat: 3, clap: true, perc: true, bass: 2, arp: 2, lead: true, pad: true, crash: i % 8 === 0 }));
+  add(6, 'break', i => ({ pad: true, melody: true, arp: 1, riser: i === 2 ? 6 : 0 }));
+  add(2, 'rise', i => ({ pad: true, melody: true, arp: 1, kick: 1, roll: i + 1, btd: 2 - i }));
+  add(16, 'drop', i => ({ kick: 1, hat: 3, clap: true, perc: true, bass: 2, arp: 2, lead: true, pad: true, acid: 'song', ghost: i >= 8, peak: i >= 8, crash: i % 8 === 0 }));
+  add(4, 'outro', i => ({ kick: 1, hat: 1, bass: 1, pad: true }));
   return P;
 }
 const NORMAL_PLAN = normalPlan();
@@ -334,15 +338,14 @@ const Mus = {
   bar(i) {
     const s = this.song;
     if (s.hangar) return { sec: 'hangar', i: i % 8, n: 8, kick: i % 8 >= 4 ? 1 : 0, hat: 1, pad: true, melody: true, perc: true };
-    if (!s.boss) return i < NORMAL_PLAN.length ? NORMAL_PLAN[i] : { sec: 'end' };
+    if (!s.isBoss) return i < NORMAL_PLAN.length ? NORMAL_PLAN[i] : { sec: 'end' };
     // boss track: intro, warning build, then a fight loop that follows the boss's phase, then an outro
     if (this.bossDeadBar !== null && i >= this.bossDeadBar) {
       const j = i - this.bossDeadBar;
       return j < 8 ? { sec: 'outro', i: j, n: 8, kick: 1, hat: 2, acid: true, bass: 1, crash: j === 0, pad: true } : { sec: 'end' };
     }
-    if (i < 8) return { sec: 'intro', i, n: 8, kick: 1, hat: i >= 4 ? 2 : 1, perc: true, bass: 1, crash: i === 0 };
-    if (i < 16) return { sec: 'rise', i: i - 8, n: 8, kick: i < 14 ? 1 : 0, hat: 2, acid: true, bass: 1, riser: i === 8 ? 8 : 0, roll: i >= 14 ? i - 13 : 0, btd: i >= 14 ? 16 - i : 0, warn: i === 8 };
-    const j = i - 16, ph = this.bossPhase;
+    if (i < 8) return { sec: 'rise', i, n: 8, kick: i < 6 ? 1 : 0, hat: 2, acid: true, bass: 1, riser: i === 0 ? 8 : 0, roll: i >= 6 ? i - 5 : 0, btd: i >= 6 ? 8 - i : 0, warn: i === 0, crash: i === 0 };
+    const j = i - 8, ph = this.bossPhase;
     return { sec: 'boss', i: j % 16, n: 16, ph, kick: 1, hat: ph >= 3 ? 3 : 2, clap: true, perc: true, bass: 2, acid: true, lead: ph >= 2, ghost: ph >= 2, peak: ph >= 3, crash: j % 8 === 0 };
   },
   chordDeg(bi) { const s = this.song; return s ? s.prog[((bi % 4) + 4) % 4] : 0; },
@@ -354,13 +357,21 @@ const Mus = {
 
   playStep(n, t) {
     const s = n % 16, bi = Math.floor(n / 16), B = this.bar(bi), song = this.song, K = song.kit;
-    if (B.sec === 'end') { if (!this.ended) { this.ended = true; this.push({ t, kind: 'end' }); } return; }
+    if (B.sec === 'end') {
+      if (song.next) {
+        const nx = song.next; this.song = nx; this.step = 60 / nx.bpm / 4; this.T0 = t; this.n = -1;   // tick() moves on to step 0 at time t
+        this.bossPhase = 1; this.bossDeadBar = null; Snd.delay.delayTime.setValueAtTime(this.step * 3, t);
+        return;
+      }
+      if (!this.ended) { this.ended = true; this.push({ t, kind: 'end' }); }
+      return;
+    }
     const deg = this.chordDeg(bi), chord = [0, 2, 4].map(d => mtof(this.scale(deg + d))), st = this.step;
     const pre = B.btd === 1 && s >= 12;                                  // a beat of silence before the drop
     const C = Snd.drums;
     // --- drums
     if (B.kick && s % 4 === 0 && !pre) { Snd.hit('k' + K, t, K === '808' ? 0.95 : 0.9, C, song.kickRate); this.pump(t); }
-    if (B.peak && song.boss && s % 4 === 2) Snd.hit('k909', t, 0.3, C, 1.4);
+    if (B.peak && song.isBoss && s % 4 === 2) Snd.hit('k909', t, 0.3, C, 1.4);
     if (B.hat) {
       if (s % 4 === 2) Snd.hit(B.hat >= 2 ? 'oh' + K : 'ch' + K, t, B.hat >= 2 ? 0.32 : 0.28, C);
       else if (B.hat >= 3 || s % 2 === 0) Snd.hit('ch' + K, t, s % 4 === 0 ? 0.16 : B.hat >= 3 ? (s % 2 ? 0.1 : 0.18) : 0.14, C);
@@ -385,7 +396,7 @@ const Mus = {
     if ((B.acid === true || (B.acid === 'song' && song.acidInDrops)) && song.bass !== 'acid' && song.acid[s].on) {
       this.acid(t, bf * 2 * Math.pow(2, scaleNote(song.scale, song.acid[s].deg) / 12), st * 0.9, 700 + (B.i / B.n) * 1800, song.acid[s]);
     }
-    if (song.boss && B.acid && song.bass === 'acid' && B.sec === 'boss' && B.ph >= 2 && song.acid[(s + 8) % 16].on && s % 2) {
+    if (song.isBoss && B.acid && song.bass === 'acid' && B.sec === 'boss' && B.ph >= 2 && song.acid[(s + 8) % 16].on && s % 2) {
       this.acid(t, bf * 4 * Math.pow(2, scaleNote(song.scale, song.acid[(s + 8) % 16].deg) / 12), st * 0.8, 1500, song.acid[(s + 8) % 16]);
     }
     // --- arpeggio
@@ -406,7 +417,7 @@ const Mus = {
     // --- gameplay event for this 16th note
     const next = this.bar(bi + 1);
     const ev = { t, kind: 'step', s, n, bar: bi, sec: B.sec, i: B.i, btd: B.btd || 0, pre, peak: !!B.peak, ph: B.ph || 0,
-      phr: B.i % 4 === 0, drop0: s === 0 && (B.sec === 'drop' || B.sec === 'boss') && B.i === 0, total: song.boss ? 0 : NORMAL_PLAN.length, nextSec: next.sec };
+      phr: B.i % 4 === 0, drop0: s === 0 && (B.sec === 'drop' || B.sec === 'boss') && B.i === 0, total: song.isBoss ? 0 : NORMAL_PLAN.length, nextSec: next.sec, song };
     if (this.hook) this.hook(ev);
     this.push(ev);
   },
@@ -803,14 +814,14 @@ class Game extends Phaser.Scene {
     this.lvlSel = Phaser.Math.Clamp(this.lvlSel + d, 1, 12);
     const sg = makeSong(this.lvlSel);
     this.lvlText.setText(`◀   START AT LEVEL ${this.lvlSel}   ▶`);
-    this.lvlInfo.setText(`"${sg.name}"  ·  ${sg.bpm} BPM  ·  ${sg.kit} drums${sg.boss ? '  ·  BOSS' : ''}`);
+    this.lvlInfo.setText(`"${sg.name}"  ${sg.bpm} BPM, then boss at ${sg.next.bpm} BPM`);
   }
   // Each level is one track: about 6 minutes, with intro, build, drops and breakdowns
   startLevel() {
     const song = makeSong(this.wave);
     this.spawnQ = []; this.mus = null;
     Mus.start(song).then(() => { if (Mus.song === song) Snd.play('wave', Mus.T0); });
-    this.banner('LEVEL ' + this.wave, `${song.name}  ·  ${song.bpm} BPM${song.boss ? '  ·  BOSS' : ''}`, song.boss ? '#ff4d6d' : '#ffd166');
+    this.banner('LEVEL ' + this.wave, `${song.name}  ·  ${song.bpm} BPM`, '#ffd166');
   }
   levelEnd() {
     if (this.state !== 'play' || this.dead) return;
@@ -851,12 +862,12 @@ class Game extends Phaser.Scene {
       if (s === 0) book('ringFire', () => this.ring(e.x, e.y + 36, 14, 190, e.t, 'orbP'));
       if (s === 8) book('snipe', () => this.fan(e.x, e.y + 50, 5, 0.5, 300, 'orbY'));
     } else if (e.phase === 2) {
-      if (s < 12) book('spiral', () => { e.ang += 0.42; for (let k = 0; k < 3; k++) this.eShot(e.x, e.y + 36, e.ang + k * Math.PI * 2 / 3, 210, 'orbB'); });
+      if (s < 12 && (this.wave >= 3 || s % 2 === 0)) book('spiral', () => { e.ang += 0.42; for (let k = 0; k < 3; k++) this.eShot(e.x, e.y + 36, e.ang + k * Math.PI * 2 / 3, 210, 'orbB'); });
       if (s === 0 && ev.bar % 2 === 0) book('ringFire', () => this.ring(e.x, e.y + 36, 20, 160, 0, 'orbP'));
     } else {
-      book('spiral', () => { e.ang -= 0.35; for (let k = 0; k < 4; k++) this.eShot(e.x, e.y + 36, e.ang + k * Math.PI / 2, 240, 'orbB'); });
+      if (this.wave >= 3 || s % 2 === 0) book('spiral', () => { e.ang -= 0.35; for (let k = 0; k < 4; k++) this.eShot(e.x, e.y + 36, e.ang + k * Math.PI / 2, 240, 'orbB'); });
       if (s === 0 || s === 8) book('snipe', () => this.fan(e.x, e.y + 50, 7, 0.8, 340, 'orbY'));
-      if (s === 0 && ev.bar % 2 === 0) acts.push(() => { if (!e.dead && !this.dead) { this.spawn({ kind: 'kamikaze' }); this.spawn({ kind: 'kamikaze' }); } });
+      if (s === 0 && ev.bar % 2 === 0 && this.wave >= 2) acts.push(() => { if (!e.dead && !this.dead) { this.spawn({ kind: 'kamikaze' }); this.spawn({ kind: 'kamikaze' }); } });
     }
   }
   // Runs exactly when each 16th note is heard
@@ -878,12 +889,11 @@ class Game extends Phaser.Scene {
   }
   // First beat of each bar: swarms on 4-bar phrases, kamikazes in build-ups, the boss on the warning build
   levelBar(ev) {
-    const sec = ev.sec, L = this.wave, song = Mus.song;
+    const sec = ev.sec, L = this.wave, song = ev.song;
     if (!song || song.hangar) return;
-    if (song.boss) {
-      if (ev.bar === 0) this.squad(0, 'drone', ev);
-      if (ev.bar === 4 && L >= 8) this.squad(1, 'sniper', ev);
-      if (ev.bar === 8) { this.banner('WARNING', 'The Broodmother is coming', '#ff4d6d'); this.spawnBoss(); }
+    if (song.isBoss) {
+      if (ev.bar === 0 && !this.boss) { this.spawnQ = []; this.banner('WARNING', `The Broodmother  ·  ${song.bpm} BPM`, '#ff4d6d'); this.spawnBoss(); }
+      if (ev.bar === 2 && L >= 3) this.squad(0, 'drone', ev);
       return;
     }
     if (sec === 'outro') { if (ev.i === 0) this.enemies.forEach(e => { if (!e.dead && e.state === 'form') this.startDive(e, true); }); return; }
@@ -950,7 +960,7 @@ class Game extends Phaser.Scene {
     btn.on('pointerdown', () => this.closeShop());
     c.add(btn);
     c.add(this.add.text(W / 2, 836, `LAUNCH LEVEL ${this.wave + 1}`, st(24, '#05030f')).setOrigin(0.5));
-    { const nx = makeSong(this.wave + 1); c.add(this.add.text(W / 2, 784, `Next: "${nx.name}"  ·  ${nx.bpm} BPM${nx.boss ? '  ·  BOSS' : ''}`, st(15, nx.boss ? '#ff4d6d' : '#ffd166')).setOrigin(0.5)); }
+    { const nx = makeSong(this.wave + 1); c.add(this.add.text(W / 2, 784, `Next: "${nx.name}" ${nx.bpm} BPM, boss ${nx.next.bpm} BPM`, st(15, '#ffd166')).setOrigin(0.5)); }
     c.add(this.add.text(W / 2, 892, this.touch ? 'Tap an upgrade to buy it' : 'Click an upgrade to buy it. Space launches', st(13, '#8a83b8')).setOrigin(0.5));
   }
   closeShop() {
@@ -1071,7 +1081,7 @@ class Game extends Phaser.Scene {
   }
   spawnBoss() {
     const e = this.add.image(W / 2, -140, 'boss').setDepth(11);
-    const hp = 360 + this.wave * 50;
+    const hp = 220 + this.wave * 90;
     Object.assign(e, { kind: 'boss', hp, maxHp: hp, rx: 92, ry: 46, t: 0, flash: -1, state: 'bossIn', phase: 1, a: 2, b: 3, c: 3, ang: 0, spin: 0 });
     this.enemies.push(e); this.boss = e;
   }
@@ -1102,7 +1112,7 @@ class Game extends Phaser.Scene {
   }
   updateBoss(e, dt) {
     const mb = Mus.on ? Mus.beat() : e.t * 2;
-    if (e.state === 'bossIn') { e.y += (190 - e.y) * Math.min(1, dt * 0.8); if ((Mus.on && mb >= 64) || e.t > 12) e.state = 'boss'; return; }   // fight starts on the drop (bar 17)
+    if (e.state === 'bossIn') { e.y += (190 - e.y) * Math.min(1, dt * 0.8); if ((Mus.on && Mus.song.isBoss && mb >= 32) || e.t > 14) e.state = 'boss'; return; }   // fight starts on the drop (bar 9 of the boss track)
     e.x = W / 2 + Math.sin(mb * Math.PI / 8) * 150; e.y = 190 + Math.sin(mb * Math.PI / 2) * 18;
     const frac = e.hp / e.maxHp, ph = frac > 0.66 ? 1 : frac > 0.33 ? 2 : 3;
     if (ph !== e.phase) {
@@ -1113,6 +1123,7 @@ class Game extends Phaser.Scene {
   }
   damage(e, d, x, y) {
     if (e.dead) return;
+    if (e.state === 'bossIn') { this.hitFx.explode(1, x, y); return; }          // shielded until the drop
     e.hp -= d;
     if (e.flash < -0.07) { e.setTintFill(0xffffff); e.tinted = true; e.flash = 0.04; }
     this.hitFx.explode(2, x, y); Snd.play('hit');
@@ -1360,11 +1371,11 @@ class Game extends Phaser.Scene {
     h.lives.forEach((im, i) => im.setVisible(i < this.lives));
     h.shield.setText(this.shield ? `SHIELD ×${this.shield}` : '');
     h.bombs.setText(String(this.bombs)); h.bombBtn.setAlpha(this.bombs ? 1 : 0.35);
-    const sg = Mus.song, ev = this.mus, pg = this.progBar; pg.clear();
+    const ev = this.mus, sg = ev ? ev.song : Mus.song, pg = this.progBar; pg.clear();
     if (sg && !sg.hangar && this.state === 'play') {
       const lab = { intro: 'INTRO', groove: 'GROOVE', drop: 'DROP', break: 'BREAKDOWN', rise: 'BUILD-UP', outro: 'OUTRO', boss: 'BOSS FIGHT' }[ev && ev.sec] || '';
-      h.track.setText(`${sg.name.toUpperCase()}  ·  ${sg.bpm} BPM  ·  ${lab}`);
-      if (!sg.boss) { const f = Phaser.Math.Clamp(Mus.beat() / 4 / NORMAL_PLAN.length, 0, 1); pg.fillStyle(0x2a2166, 1).fillRect(130, 114, W - 260, 4); pg.fillStyle(0x5ff2ff, 1).fillRect(130, 114, (W - 260) * f, 4); }
+      h.track.setText(`${sg.name.toUpperCase()}  ·  ${sg.bpm} BPM  ·  ${sg.isBoss && ev.sec === 'rise' ? 'WARNING' : lab}`);
+      if (!sg.isBoss) { const f = Phaser.Math.Clamp(Mus.beat() / 4 / NORMAL_PLAN.length, 0, 1); pg.fillStyle(0x2a2166, 1).fillRect(130, 114, W - 260, 4); pg.fillStyle(0x5ff2ff, 1).fillRect(130, 114, (W - 260) * f, 4); }
     } else h.track.setText('');
     const g = this.bossBar; g.clear();
     if (this.boss && !this.boss.dead) {
