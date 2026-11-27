@@ -12,3 +12,7 @@ Open `index.html` in a browser, or play the hosted version on GitHub Pages.
 ## Tech
 
 One self-contained HTML file. Phaser loads from cdnjs. All art is drawn in code at startup and all sound is synthesized with the Web Audio API, so there are no asset files.
+
+## Copyright
+
+Copyright © 2026. All rights reserved. This code may not be copied, modified or redistributed without permission.

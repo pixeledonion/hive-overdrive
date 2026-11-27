@@ -1,0 +1,100 @@
+# Hive Overdrive: Project Overview
+
+Last updated: 27 November 2026
+
+## Goal
+
+Build original, modern arcade shooter games with fluid controls, ship upgrades, strong weapons and power-ups, smart enemy waves, lots of shooting and kills, and good sound. Get player feedback on iPhone, then publish to the Apple App Store.
+
+## What's been built
+
+### 1. Hive Descent (first prototype)
+- A classic-style invaders shooter: rows of aliens march side to side and descend, with destructible shields, a mystery saucer and waves that speed up.
+- Plain JavaScript and HTML5 Canvas, one file, no libraries.
+- Original pixel art drawn in code. Sound effects are synthesized with the Web Audio API.
+- Playable link (private until shared): https://claude.ai/artifact/PKK9mBrWmiKV6y4eCVHKCz
+- File: `game/hive-descent.html`
+
+### 2. Hive Overdrive (main game)
+- A neon vertical shooter built with the Phaser 3 game framework (version 3.80.1, loaded from cdnjs).
+- Playable link (private until shared): https://claude.ai/artifact/3fmC36UhpN5zYuhV7o1Bxa
+- File: `game/hive-overdrive.html` (about 950 lines, self-contained, no asset files)
+
+**Controls**
+- Phone: drag anywhere to fly, with the ship offset from your finger. Auto-fire. Pink button for a nova bomb.
+- Keyboard: arrows or WASD, B for bomb, P to pause, M to mute.
+- The ship accelerates smoothly, tilts and banks.
+
+**Weapons and pickups**
+- Spread shot and piercing laser, each with 5 power levels.
+- Seeker pods: homing missiles (bought in the shop).
+- Pickups: P (power), S/L (weapon swap), H (shield), B (bomb). Gems are pulled in by a magnet.
+
+**Upgrade shop between waves (paid with gems)**
+- Overclock (fire rate), Seeker Pods, Gem Magnet, Shield Cell, Nova Bomb, Spare Hull (extra life).
+
+**Enemies**
+- Drone: flies in, holds formation, dives at the player.
+- Sniper: fires aimed shots.
+- Tank: heavy armour, fires 5-shot spreads.
+- Kamikaze: homes in on the player.
+- Splitter: breaks into two minis when destroyed.
+- Squads fly in along curved paths, form a swaying formation, then peel off to dive.
+- Boss, "the Broodmother", every 4th wave: 3 phases (rings and aimed fans, then spirals, then a frenzy that also spawns kamikazes).
+
+**Feel and effects**
+- Particle explosions, shockwave rings, screen shake, hit-stop on big kills, white hit flashes.
+- Chain multiplier for fast kills (up to x8), bonus points for grazing past bullets.
+- Synthesized sound effects with pitch variation, plus a music loop that builds for the boss.
+- High score saved on the player's own device.
+
+**Testing so far**
+- Run in a headless browser: title, wave 1, shop and the boss wave all worked with no errors.
+- Not yet tested on a real iPhone or with players.
+
+## Decisions and recommendations so far
+
+| Topic | Decision or recommendation |
+|---|---|
+| Originality | Keep games original: own names, art and characters. Don't copy existing games or use their trademarks (for example "Space Invaders") in names or App Store listings. |
+| Engine for now | Phaser 3: fast to iterate, playable links in minutes. |
+| Engine later | Consider Godot 4 for a polished native iPhone release. |
+| Path to iPhone | Wrap the Phaser game with Capacitor, build in Xcode on a Mac, test with TestFlight, then submit. |
+| App Store needs | Apple Developer Program ($99/year), a Mac with Xcode, icons, screenshots, privacy policy, age rating. |
+| App Review risks | Must feel like a real app (offline, full-screen, haptics, menus), not a website in a wrapper. Must be clearly original. |
+| What Claude can do on a Mac | Install tools, build, run the simulator, make icons, archive and upload. You must enrol, sign in, accept agreements, test on your phone and press Submit. |
+
+## Open items (parked for later)
+
+### Hosting for player testing
+- **Option A: Claude link.** Share from the page's Share menu. Easiest, but testers may need to sign in to claude.ai.
+- **Option B: GitHub Pages.** A free public link, but the repository must be public, so the code is visible.
+- **Option C (recommended to keep code hidden):** a private GitHub repo plus Cloudflare Pages or Netlify, with the code scrambled (minified and obfuscated) before publishing. Optional password.
+- **Option D: itch.io.** Upload a zip, password-protect the page, and testers can comment.
+- Note: any browser game can be viewed by a determined person. Scrambling makes copying hard; copyright gives legal protection. Add an "All rights reserved" notice.
+- Blocked step: GitHub isn't connected yet (https://claude.ai/connect-github).
+
+### Choosing a Mac
+- Any Apple Silicon Mac works for 2D games.
+- Get at least 16 GB of memory (24 to 32 GB preferred) and 512 GB to 1 TB of storage.
+- Suggested: a Mac mini (best value, desk-based) or a MacBook Air (portable). A MacBook Pro only for bigger 3D projects.
+- Check the current lineup and Apple's refurbished store before buying.
+
+## Ideas backlog
+
+- **Feedback:** a form on the game-over screen (star rating, phone model, comment, auto-filled score and wave) and a leaderboard.
+- **Weapons:** charge beam, chain lightning, rear gun, orbiting drones.
+- **Enemies:** shielded flankers, teleporters, mine-layers, snake-formation squads.
+- **Bosses and progression:** a new boss every 4 waves, and a galaxy map of sectors with different backgrounds and music.
+- **Feel:** vibration, slow motion on the last kill of a wave, a last-life danger pulse, bloom, ship trails, enemies breaking into pieces.
+- **Menus:** a proper start menu, settings, pause menu and end-of-run stats.
+- **Keep players coming back:** unlockable ships, permanent upgrades, daily challenge, Game Center leaderboards.
+- **App readiness:** offline font bundling, Capacitor project setup.
+
+## Player testing questions
+
+1. Was it clear how to play without being told?
+2. Did the controls feel smooth? Was your thumb in the way?
+3. What wave did you reach? Too hard or too easy anywhere?
+4. Any stutter or slowdown? Which iPhone model?
+5. What did you want more of?
