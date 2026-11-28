@@ -1056,9 +1056,11 @@ class Game extends Phaser.Scene {
   }
   fireMain() {
     const p = this.player, x = p.x, y = p.y - 28, L = this.power;
-    if (this.weapon === 'laser' || this.focus) return;          // the living beam (updateBeam) replaces the gun; focus turns any weapon into it
+    if (this.weapon === 'laser') return;                         // the living beam (updateBeam) replaces the gun
     const sets = [[0], [-0.05, 0.05], [-0.14, 0, 0.14], [-0.22, -0.07, 0.07, 0.22], [-0.3, -0.15, 0, 0.15, 0.3]][L - 1];
-    for (const a of sets) this.shot(x + a * 60, y, a, 920, 'bolt', 1, false);
+    if (this.focus) {                                            // spread focus: the fan folds into a tight cone of bolts
+      for (const a of sets) this.shot(x + a * 40, y, a * 0.12, 1000, 'bolt', 1, false);
+    } else for (const a of sets) this.shot(x + a * 60, y, a, 920, 'bolt', 1, false);
     Snd.play('shoot');
   }
 
@@ -1076,7 +1078,7 @@ class Game extends Phaser.Scene {
     return b.segs[i] + (b.segs[i + 1] - b.segs[i]) * (f - i);
   }
   updateBeam(dt) {
-    const b = this.beam, p = this.player, on = !this.dead && (this.weapon === 'laser' || this.focus);
+    const b = this.beam, p = this.player, on = !this.dead && this.weapon === 'laser';
     b.active = on;
     if (!on) { b.len = 0; b.segs.fill(p.x); b.hits.length = 0; this.beamG.clear(); return; }
     const L = this.power, N = b.segs.length - 1;
@@ -1114,13 +1116,13 @@ class Game extends Phaser.Scene {
         }
       }
     }
-    // from level 3 the core cuts enemy bullets: up to 4 every 0.1 s
+    // from level 3 the core cuts enemy bullets: up to 2 every 0.15 s, never the boss's
     if (L >= 3) {
       b.cut -= dt;
       if (b.cut <= 0) {
-        b.cut = 0.1; let n = 0;
+        b.cut = 0.15; let n = 0;
         this.eShots.each(s => {
-          if (n >= 4 || s.y > b.y0 || s.y < end) return;
+          if (n >= 2 || s.boss || s.y > b.y0 || s.y < end) return;
           if (Math.abs(this.beamX(s.y) - s.x) < w / 2 + s.r) { n++; this.hitFx.explode(2, s.x, s.y); this.eShots.kill(s); }
         });
       }
@@ -1259,6 +1261,7 @@ class Game extends Phaser.Scene {
     const b = this.eShots.get(); if (!b) return;
     b.setTexture(key).setPosition(x, y).setRotation(a - Math.PI / 2);
     b.vx = Math.cos(a) * sp; b.vy = Math.sin(a) * sp; b.r = key === 'needle' ? 4 : 5;
+    b.boss = !!this.bossFire;                                        // boss bullets can't be cut by the beam
   }
   ring(x, y, n, sp, off, key) { for (let i = 0; i < n; i++) this.eShot(x, y, off + i * Math.PI * 2 / n, sp, key); }
   fan(x, y, n, spread, sp, key) { const base = this.aim(x, y); for (let i = 0; i < n; i++) this.eShot(x, y, base + (n === 1 ? 0 : (i / (n - 1) - 0.5) * spread), sp, key); }
@@ -1503,7 +1506,7 @@ class Game extends Phaser.Scene {
 
       // ---- auto fire
       this.fireT -= dt;
-      if (this.fireT <= 0) { this.fireT = (this.weapon === 'laser' || this.focus ? 0.075 : 0.11) * (1 - 0.1 * this.up.rate); this.fireMain(); }
+      if (this.fireT <= 0) { this.fireT = 0.11 * (1 - 0.1 * this.up.rate); this.fireMain(); }
       if (this.up.missile > 0) { this.missT -= dt; if (this.missT <= 0) { this.missT = 1.0 - 0.2 * this.up.missile; this.fireMissiles(); } }
     }
     this.updateBeam(dt);
@@ -1571,9 +1574,11 @@ class Game extends Phaser.Scene {
             e.fireT -= dt;
             if (e.fireT <= 0) {
               e.fireT = ENEMY[e.kind].fire * rand(0.85, 1.15);
+              this.bossFire = true;
               if (e.kind === 'bwing') { this.fan(e.x, e.y + 10, 3, 0.45, 230, 'orbY'); Snd.play('splitFire'); }
-              else if (e.kind === 'bjaw') { const a = this.aim(e.x, e.y); for (let i = 0; i < 3; i++) this.time.delayedCall(i * 90, () => { if (!e.dead) this.eShot(e.x, e.y + 14, a, 330, 'needle'); }); Snd.play('snipe'); }
+              else if (e.kind === 'bjaw') { const a = this.aim(e.x, e.y); for (let i = 0; i < 3; i++) this.time.delayedCall(i * 90, () => { if (!e.dead) { this.bossFire = true; this.eShot(e.x, e.y + 14, a, 330, 'needle'); this.bossFire = false; } }); Snd.play('snipe'); }
               else { this.ring(e.x, e.y, 8, 150, this.t, 'orbP'); Snd.play('tankFire'); }
+              this.bossFire = false;
             }
           }
           break;
@@ -1583,7 +1588,7 @@ class Game extends Phaser.Scene {
           if (e.y > H + 30) e.gone = true;
           break;
         }
-        default: this.updateBoss(e, dt);
+        default: this.bossFire = true; this.updateBoss(e, dt); this.bossFire = false;
       }
       // body contact with player
       if (!this.dead && !e.dead && Math.abs(e.x - p.x) < e.rx * 0.8 + 10 && Math.abs(e.y - p.y) < e.ry * 0.8 + 12) {
