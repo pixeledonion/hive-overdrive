@@ -81,7 +81,8 @@ function rng(seed) {
   let a = seed >>> 0;
   return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-const SCALES = { minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10], phrygian: [0, 1, 3, 5, 7, 8, 10] };
+const SCALES = { minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10], phrygian: [0, 1, 3, 5, 7, 8, 10], harmonic: [0, 2, 3, 5, 7, 8, 11],
+  major: [0, 2, 4, 5, 7, 9, 11], lydian: [0, 2, 4, 6, 7, 9, 11], mixolydian: [0, 2, 4, 5, 7, 9, 10] };
 const scaleNote = (sc, deg) => 12 * Math.floor(deg / 7) + sc[((deg % 7) + 7) % 7];
 const driveCurve = k => { const c = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 512 - 1; c[i] = Math.tanh(k * x) / Math.tanh(k); } return c; };
 
@@ -264,50 +265,86 @@ const Snd = {
 // ---------- songs ----------
 const NAME_A = ['Amber', 'Neon', 'Velvet', 'Solar', 'Crystal', 'Midnight', 'Electric', 'Golden', 'Phantom', 'Liquid', 'Silver', 'Ultra', 'Hollow', 'Prism'];
 const NAME_B = ['Hive', 'Swarm', 'Nectar', 'Drone', 'Comb', 'Pulse', 'Sting', 'Queen', 'Wings', 'Pollen', 'Honey', 'Signal', 'Colony', 'Larva'];
-// Each level rotates through a 90s style and a new key, so neighbouring levels never sound alike
-const STYLES = [
-  { style: 'Progressive House', kit: '808', bass: 'offbeat', lead: 'stab', scale: 'dorian', acid: false },
-  { style: 'Trance', kit: '909', bass: 'rolling', lead: 'gate', scale: 'minor', acid: false },
-  { style: 'Acid Trance', kit: '909', bass: 'rolling', lead: 'arp', scale: 'minor', acid: true },
-  { style: 'Deep Progressive', kit: '808', bass: 'rolling', lead: 'gate', scale: 'dorian', acid: false },
-  { style: 'Goa', kit: '909', bass: 'offbeat', lead: 'arp', scale: 'phrygian', acid: true },
-  { style: 'Piano House', kit: '808', bass: 'offbeat', lead: 'stab', scale: 'minor', acid: false },
+// Every level has its own style, key, mode and tempo, so no two tracks sound alike.
+// groove: four = four-to-the-floor, breaks = broken beat, electro = syncopated 808, ambient = soundscape with a soft pulse
+// root is the bass-octave MIDI note: 31 G, 32 G#, 33 A, 34 A#, 35 B, 36 C, 37 C#, 38 D, 39 D#, 40 E, 41 F, 42 F#
+const LEVEL_MUSIC = [
+  { style: 'Progressive House', root: 33, scale: 'dorian',     bpm: 122, groove: 'four',    kit: '808', bass: 'offbeat', lead: 'stab' },
+  { style: 'Melodic House',     root: 41, scale: 'lydian',     bpm: 118, groove: 'four',    kit: '808', bass: 'offbeat', lead: 'pluck' },
+  { style: 'Breakbeat',         root: 38, scale: 'minor',      bpm: 132, groove: 'breaks',  kit: '909', bass: 'reese',   lead: 'stab' },
+  { style: 'Soundscape',        root: 39, scale: 'major',      bpm: 104, groove: 'ambient', kit: '808', bass: 'drone',   lead: 'bell' },
+  { style: 'Trance',            root: 35, scale: 'minor',      bpm: 136, groove: 'four',    kit: '909', bass: 'rolling', lead: 'gate' },
+  { style: 'Electro',           root: 31, scale: 'phrygian',   bpm: 128, groove: 'electro', kit: '808', bass: 'square',  lead: 'arp' },
+  { style: 'Melodic Trance',    root: 36, scale: 'mixolydian', bpm: 134, groove: 'four',    kit: '909', bass: 'rolling', lead: 'pluck', gate: true },
+  { style: 'Acid Breaks',       root: 42, scale: 'minor',      bpm: 138, groove: 'breaks',  kit: '909', bass: 'reese',   lead: 'arp',   acid: true },
+  { style: 'Dark Soundscape',   root: 37, scale: 'harmonic',   bpm: 100, groove: 'ambient', kit: '808', bass: 'drone',   lead: 'bell' },
+  { style: 'Goa',               root: 40, scale: 'phrygian',   bpm: 142, groove: 'four',    kit: '909', bass: 'offbeat', lead: 'arp',   acid: true },
+  { style: 'Piano House',       root: 34, scale: 'major',      bpm: 124, groove: 'four',    kit: '808', bass: 'offbeat', lead: 'stab',  melodic: true },
+  { style: 'Rave Breaks',       root: 32, scale: 'minor',      bpm: 146, groove: 'breaks',  kit: '909', bass: 'reese',   lead: 'hoover' },
 ];
-const KEYS = [33, 38, 36, 40, 35, 37, 34, 39];   // A, D, C, E, B, C#, A#, D# (bass octave)
+// Every boss gets its own fast techno flavour, usually in a different key from its level
+const BOSS_MUSIC = [
+  { style: 'Acid Techno',       root: 40, scale: 'phrygian', bpm: 140, groove: 'four',    bass: 'acid',    lead: 'hoover',   layer: true },
+  { style: 'Hard Techno',       root: 36, scale: 'minor',    bpm: 145, groove: 'four',    bass: 'rumble',  lead: 'hardstab' },
+  { style: 'Breakbeat Techno',  root: 33, scale: 'minor',    bpm: 158, groove: 'breaks',  bass: 'reese',   lead: 'hoover' },
+  { style: 'Industrial Techno', root: 42, scale: 'phrygian', bpm: 142, groove: 'four',    bass: 'rolling', lead: 'gate',     perc: 'tomL' },
+  { style: 'Electro Techno',    root: 33, scale: 'minor',    bpm: 138, groove: 'electro', bass: 'square',  lead: 'arp',      layer: true, kit: '808' },
+  { style: 'Hard Techno',       root: 39, scale: 'harmonic', bpm: 148, groove: 'four',    bass: 'rumble',  lead: 'hardstab', layer: true },
+  { style: 'Acid Techno',       root: 35, scale: 'phrygian', bpm: 146, groove: 'four',    bass: 'acid',    lead: 'hoover',   layer: true },
+  { style: 'Breakbeat Techno',  root: 41, scale: 'minor',    bpm: 162, groove: 'breaks',  bass: 'reese',   lead: 'hardstab', layer: true },
+  { style: 'Industrial Techno', root: 32, scale: 'phrygian', bpm: 150, groove: 'four',    bass: 'rumble',  lead: 'gate',     perc: 'tomL' },
+  { style: 'Electro Techno',    root: 38, scale: 'minor',    bpm: 144, groove: 'electro', bass: 'acid',    lead: 'hoover',   kit: '808' },
+  { style: 'Hard Techno',       root: 36, scale: 'minor',    bpm: 152, groove: 'four',    bass: 'rumble',  lead: 'hoover',   layer: true },
+  { style: 'Rave Techno',       root: 34, scale: 'harmonic', bpm: 160, groove: 'breaks',  bass: 'reese',   lead: 'hoover',   layer: true },
+];
+const BREAK_KICKS = [[0, 10], [0, 3, 10], [0, 6, 10], [0, 10, 11], [0, 7, 10]];
+const BREAK_GHOSTS = [[7, 9], [7, 14], [9, 15], [2, 7, 9], [6, 9, 15]];
+const ELECTRO_KICKS = [[0, 6, 10], [0, 3, 8, 11], [0, 7, 10], [0, 6, 9, 12]];
+const MAJOR_PROGS = [[0, 4, 5, 3], [0, 5, 3, 4], [0, 3, 4, 4], [3, 4, 0, 5], [0, 1, 3, 4]];
+const MINOR_PROGS = [[0, 5, 2, 6], [0, 3, 5, 4], [0, 6, 5, 6], [0, 5, 3, 4], [0, 2, 5, 6], [0, 3, 6, 4]];
+// a singable line: mostly small steps, and the second phrase answers the first
+function melodicLine(R) {
+  const steps = [-2, -1, -1, 1, 1, 2, 0, 3, -3], m = []; let d = 4;
+  for (let i = 0; i < 32; i++) {
+    if (i % 2 === 0 && (i % 8 === 0 || R() < 0.55)) { d = Math.max(0, Math.min(9, d + steps[Math.floor(R() * steps.length)])); m.push(d); }
+    else m.push(-1);
+  }
+  for (let i = 16; i < 28; i++) if (R() < 0.65) m[i] = m[i - 16];
+  m[28] = 0; m[30] = -1;
+  return m;
+}
 function makeSong(level) {
-  const R = rng(level * 7919 + 1234), ST = STYLES[(level - 1) % STYLES.length];
+  const R = rng(level * 7919 + 1234), ST = LEVEL_MUSIC[(level - 1) % LEVEL_MUSIC.length], BS = BOSS_MUSIC[(level - 1) % BOSS_MUSIC.length];
+  const loop = Math.floor((level - 1) / LEVEL_MUSIC.length);          // after level 12 the set repeats, a little faster each time
   const pick = a => a[Math.floor(R() * a.length)], mask = (p) => Array.from({ length: 16 }, () => R() < p);
-  // early levels are slower (progressive house) and each level gets a little faster (into trance)
-  const bpm = Math.min(140, 122 + (level - 1) * 3);
-  const scaleName = ST.scale;
-  const prog = pick([[0, 5, 2, 6], [0, 3, 5, 4], [0, 6, 5, 6], [0, 5, 3, 4], [0, 2, 5, 6], [0, 3, 6, 4]]);
+  const bright = ['major', 'lydian', 'mixolydian'].includes(ST.scale);
+  const kicksFor = g => g === 'breaks' ? pick(BREAK_KICKS) : g === 'electro' ? pick(ELECTRO_KICKS) : [0, 4, 8, 12];
   const acidPat = () => Array.from({ length: 16 }, (_, i) => ({ on: i % 4 === 0 || R() < 0.55, deg: pick([0, 0, 0, 7, 3, 5, -2, 2]), acc: R() < 0.3, slide: R() < 0.25 }));
-  const melody = []; for (let i = 0; i < 32; i++) melody.push(i % 4 === 0 || R() < 0.3 ? pick([0, 2, 4, 4, 7, 6, 5, 9]) : -1);
+  const tune = ST.lead === 'pluck' || ST.lead === 'bell' || !!ST.melodic;
+  const melody = tune ? melodicLine(R) : Array.from({ length: 32 }, (_, i) => i % 4 === 0 || R() < 0.3 ? pick([0, 2, 4, 4, 7, 6, 5, 9]) : -1);
   const song = {
-    level, bpm, scale: SCALES[scaleName], scaleName, prog,
-    root: KEYS[(level - 1) % KEYS.length], style: ST.style,
-    kit: ST.kit,
-    kickRate: 0.96 + R() * 0.08,
-    bass: ST.bass,
-    lead: ST.lead,
+    level, bpm: ST.bpm + loop * 6, scale: SCALES[ST.scale], scaleName: ST.scale, prog: pick(bright ? MAJOR_PROGS : MINOR_PROGS),
+    root: ST.root, style: ST.style, groove: ST.groove, kit: ST.kit, kickRate: 0.96 + R() * 0.08,
+    bass: ST.bass, lead: ST.lead, gateToo: !!ST.gate, tune, kicks: kicksFor(ST.groove), ghostSn: pick(BREAK_GHOSTS),
     arp: Array.from({ length: 16 }, () => Math.floor(R() * 6)),
     stabs: pick([[0, 3, 6, 10, 12], [2, 6, 10, 14], [0, 6, 8, 14], [3, 6, 11, 14]]),
     gate: pick([[1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0], [1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 1], [1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1]]),
+    bells: Array.from({ length: 16 }, (_, i) => i % 2 === 0 && R() < 0.4 ? pick([0, 2, 4, 7, 9, 11]) : -1),
     acid: acidPat(), melody, perc: { name: pick(['cow', 'rim', 'clave', 'cow', 'tomM']), mask: mask(0.22) }, ghost: mask(0.18),
-    acidInDrops: ST.acid,
+    acidInDrops: !!ST.acid,
     name: `${pick(NAME_A)} ${pick(NAME_B)}`,
   };
-  // every level ends in a boss fight: harder, faster techno in the same key
+  // every level ends in a boss fight: faster techno, each boss with its own flavour and key
   song.next = {
-    ...song, isBoss: true, next: null, name: 'Broodmother', style: 'Techno',
-    bpm: Math.min(158, bpm + 14), kit: '909', bass: 'acid', lead: 'hoover', kickRate: 1,
-    scale: SCALES[pick(['phrygian', 'minor'])], prog: pick([[0, 0, 5, 6], [0, 1, 0, 6], [0, 0, 3, 1]]),
-    acid: acidPat(), perc: { name: pick(['tomM', 'rim']), mask: mask(0.35) }, acidInDrops: true,
+    ...song, isBoss: true, next: null, name: 'Broodmother', style: BS.style,
+    bpm: BS.bpm + loop * 6, kit: BS.kit || '909', groove: BS.groove, bass: BS.bass, lead: BS.lead, gateToo: false, tune: false, kickRate: 1,
+    root: BS.root, scale: SCALES[BS.scale], scaleName: BS.scale, prog: pick([[0, 0, 5, 6], [0, 1, 0, 6], [0, 0, 3, 1], [0, 6, 0, 5]]),
+    kicks: kicksFor(BS.groove), acid: acidPat(), perc: { name: BS.perc || pick(['tomM', 'rim']), mask: mask(0.35) }, acidInDrops: true, acidLayer: !!BS.layer,
   };
   return song;
 }
 // The hangar (shop) gets a slow, calm groove
-function hangarSong(level) { const s = makeSong(level + 1); return { ...s, next: null, bpm: 100, kit: '808', lead: 'stab', hangar: true, name: 'Hangar' }; }
+function hangarSong(level) { const s = makeSong(level + 1); return { ...s, next: null, bpm: 100, kit: '808', lead: 'stab', groove: 'four', bass: 'offbeat', tune: false, gateToo: false, hangar: true, name: 'Hangar' }; }
 
 // A 60-bar level track (about 2 minutes) in 4/8-bar blocks, which then runs into the boss track
 function normalPlan() {
@@ -387,14 +424,28 @@ const Mus = {
     const pre = B.btd === 1 && s >= 12;                                  // a beat of silence before the drop
     const C = Snd.drums;
     // --- drums
-    if (B.kick && s % 4 === 0 && !pre) { Snd.hit('k' + K, t, K === '808' ? 0.95 : 0.9, C, song.kickRate); this.pump(t); }
-    if (B.peak && song.isBoss && s % 4 === 2) Snd.hit('k909', t, 0.3, C, 1.4);
+    const G = song.groove || 'four', amb = G === 'ambient';
+    const kickHit = amb ? s === 0 && bi % 2 === 0 : G === 'four' ? s % 4 === 0 : song.kicks.includes(s);
+    if (B.kick && kickHit && !pre) { Snd.hit('k' + K, t, amb ? 0.55 : K === '808' ? 0.95 : 0.9, C, song.kickRate); if (!amb) this.pump(t); }
+    if (B.peak && song.isBoss && G === 'four' && s % 4 === 2) Snd.hit('k909', t, 0.3, C, 1.4);
     if (B.hat) {
-      if (s % 4 === 2) Snd.hit(B.hat >= 2 ? 'oh' + K : 'ch' + K, t, B.hat >= 2 ? 0.32 : 0.28, C);
-      else if (B.hat >= 3 || s % 2 === 0) Snd.hit('ch' + K, t, s % 4 === 0 ? 0.16 : B.hat >= 3 ? (s % 2 ? 0.1 : 0.18) : 0.14, C);
+      if (amb) { if (s % 8 === 4) Snd.hit('ride', t, 0.07, C, 1, 0.4); }
+      else if (G === 'breaks') {
+        if (s === 14 && B.hat >= 2) Snd.hit('oh' + K, t, 0.26, C);
+        else if (s % 2 === 0 || B.hat >= 3) Snd.hit('ch' + K, t, s % 4 === 0 ? 0.18 : s % 2 ? 0.09 : 0.13, C);
+      } else {
+        if (s % 4 === 2) Snd.hit(B.hat >= 2 ? 'oh' + K : 'ch' + K, t, B.hat >= 2 ? 0.32 : 0.28, C);
+        else if (B.hat >= 3 || s % 2 === 0) Snd.hit('ch' + K, t, s % 4 === 0 ? 0.16 : B.hat >= 3 ? (s % 2 ? 0.1 : 0.18) : 0.14, C);
+      }
     }
-    if (B.clap && (s === 4 || s === 12) && !pre) { Snd.hit('clap', t, 0.5, C, 1, 0.25); if (K === '808') Snd.hit('sn808', t, 0.3, C); }
-    if (B.perc && song.perc.mask[s]) Snd.hit(song.perc.name, t, song.perc.name === 'cow' ? 0.18 : 0.28, C);
+    if (B.clap && !pre && !amb) {
+      if (G === 'breaks') {
+        if (s === 4 || s === 12) { Snd.hit('sn909', t, 0.5, C, 1, 0.2); Snd.hit('clap', t, 0.2, C); }
+        else if (song.ghostSn.includes(s)) Snd.hit('sn909', t, 0.12, C, 1.1);
+      } else if (s === 4 || s === 12) { Snd.hit('clap', t, 0.5, C, 1, 0.25); if (K === '808') Snd.hit('sn808', t, 0.3, C); }
+    }
+    if (amb && B.clap && s === 12 && bi % 2 === 1) Snd.hit('rim', t, 0.12, C, 1, 0.5);
+    if (B.perc && song.perc.mask[s] && !amb) Snd.hit(song.perc.name, t, song.perc.name === 'cow' ? 0.18 : 0.28, C);
     if (B.ghost && song.ghost[s] && s % 4) Snd.hit('rim', t, 0.15, C);
     if (B.roll) { if (B.roll === 2 || s % 2 === 0) Snd.hit('sn' + K, t, 0.12 + 0.45 * (s / 16) * B.roll / 2, C); }
     if (B.crash && s === 0) Snd.hit('crash', t, 0.32, C, 1, 0.25);
@@ -407,17 +458,22 @@ const Mus = {
       const cut = B.bass === 1 ? 260 + (B.i / B.n) * 500 : 750;
       if (song.bass === 'acid') { if (song.acid[s].on) this.acid(t, bf * Math.pow(2, scaleNote(song.scale, song.acid[s].deg) / 12) / 1, st * 0.95, B.bass === 1 ? 500 : 900, song.acid[s]); }
       else if (song.bass === 'offbeat') { if (s % 4 === 2) this.bass(t, bf, st * 1.7, cut); }
+      else if (song.bass === 'reese') { if (song.kicks.includes(s)) this.reese(t, bf, st * 3.5, cut); }
+      else if (song.bass === 'drone') { if (s === 0) this.drone(t, bf, st * 16); }
+      else if (song.bass === 'rumble') { if (s % 4 !== 0) this.bass(t, bf, st * 0.7, 170, 'sine'); }
+      else if (song.bass === 'square') { if (song.kicks.includes(s) || (s % 4 === 2 && s > 7)) this.bass(t, bf * (s === 14 ? 2 : 1), st * 0.9, cut, 'square'); }
       else if (s % 4 !== 0) this.bass(t, bf * (s % 4 === 3 && s > 8 ? 2 : 1), st * 0.9, cut);
     }
     // --- acid line on top (some drops and every boss)
-    if ((B.acid === true || (B.acid === 'song' && song.acidInDrops)) && song.bass !== 'acid' && song.acid[s].on) {
+    if (((B.acid === true && song.acidLayer !== false) || (B.acid === 'song' && song.acidInDrops)) && song.bass !== 'acid' && song.acid[s].on) {
       this.acid(t, bf * 2 * Math.pow(2, scaleNote(song.scale, song.acid[s].deg) / 12), st * 0.9, 700 + (B.i / B.n) * 1800, song.acid[s]);
     }
     if (song.isBoss && B.acid && song.bass === 'acid' && B.sec === 'boss' && B.ph >= 2 && song.acid[(s + 8) % 16].on && s % 2) {
       this.acid(t, bf * 4 * Math.pow(2, scaleNote(song.scale, song.acid[(s + 8) % 16].deg) / 12), st * 0.8, 1500, song.acid[(s + 8) % 16]);
     }
     // --- arpeggio
-    if (B.arp) {
+    if (amb && (B.arp || B.lead || B.pad) && song.bells[s] >= 0) this.bell(t, mtof(this.scale(deg + song.bells[s]) + 12), st * 8);
+    if (B.arp && !amb) {
       const tones = [...chord, ...chord.map(f => f * 2)], cut = B.arp === 1 ? 400 + (B.i / B.n) * 2600 : 3400;
       this.arp(t, tones[song.arp[s]] * 2, cut, B.sec === 'break' ? 0.04 : 0.03);
     }
@@ -427,10 +483,17 @@ const Mus = {
       if (song.lead === 'gate' && song.gate[s]) this.gateSaw(t, chord.map(f => f * 2), st * 0.85);
       if (song.lead === 'arp') this.arp(t, [...chord, ...chord.map(f => f * 2)][song.arp[(s + 5) % 16]] * 4, 4200, 0.022);
       if (song.lead === 'hoover' && (s === 0 || s === 10)) this.hoover(t, chord[0], st * (s === 0 ? 6 : 4));
+      if (song.lead === 'hardstab' && [0, 3, 6, 10, 13].includes(s)) this.stab(t, chord, Snd.acidDrive);
+      if (song.gateToo && song.gate[s]) this.gateSaw(t, chord.map(f => f * 2), st * 0.85);
+      if (song.tune) {
+        const m = song.melody[(bi % 2) * 16 + s];
+        if (m >= 0 && amb && s % 4 === 0) this.bell(t, mtof(this.scale(deg + m) + 24), st * 10);
+        else if (m >= 0 && !amb) this.pluck(t, mtof(this.scale(deg + m) + 12), st * 4);
+      }
     }
     // --- pad and breakdown melody
-    if (B.pad && s === 0) this.pad(t, chord, st * 16, B.sec === 'break' || B.sec === 'rise' || song.hangar ? 1300 : 2400, B.sec === 'break' || song.hangar ? 0.7 : 0.04);
-    if (B.melody) { const m = song.melody[(bi % 2) * 16 + s]; if (m >= 0 && s % 2 === 0) this.leadNote(t, mtof(this.scale(deg + m) + 12), st * 3); }
+    if ((B.pad || (amb && B.sec !== 'end')) && s === 0) this.pad(t, chord, st * 16, amb ? 1500 : B.sec === 'break' || B.sec === 'rise' || song.hangar ? 1300 : 2400, amb ? 1.4 : B.sec === 'break' || song.hangar ? 0.7 : 0.04);
+    if (B.melody) { const m = song.melody[(bi % 2) * 16 + s]; if (m >= 0 && s % 2 === 0) { if (song.tune) this.pluck(t, mtof(this.scale(deg + m) + 12), st * 5); else this.leadNote(t, mtof(this.scale(deg + m) + 12), st * 3); } }
     // --- gameplay event for this 16th note
     const next = this.bar(bi + 1);
     const ev = { t, kind: 'step', s, n, bar: bi, sec: B.sec, i: B.i, btd: B.btd || 0, pre, peak: !!B.peak, ph: B.ph || 0,
@@ -440,12 +503,43 @@ const Mus = {
   },
 
   // ---- synth voices (all scheduled at exact times) ----
-  bass(t, f, dur, cut) {
+  bass(t, f, dur, cut, type = 'sawtooth') {
     const c = Snd.ctx, fl = c.createBiquadFilter(), g = c.createGain();
     fl.type = 'lowpass'; fl.Q.value = 6; fl.frequency.setValueAtTime(cut * 3.5, t); fl.frequency.exponentialRampToValueAtTime(cut, t + dur * 0.7);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    for (const det of [-7, 7]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det; o.connect(fl); o.start(t); o.stop(t + dur + 0.02); }
+    for (const det of [-7, 7]) { const o = c.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = det; o.connect(fl); o.start(t); o.stop(t + dur + 0.02); }
     fl.connect(g); g.connect(Snd.duck);
+  },
+  // reese: three detuned saws, long and growling (breakbeat bass)
+  reese(t, f, dur, cut) {
+    const c = Snd.ctx, fl = c.createBiquadFilter(), g = c.createGain();
+    fl.type = 'lowpass'; fl.Q.value = 3; fl.frequency.setValueAtTime(cut * 1.6, t); fl.frequency.linearRampToValueAtTime(cut * 0.8, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.01); g.gain.setValueAtTime(0.2, t + dur * 0.8); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    for (const det of [-18, 0, 16]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det; o.connect(fl); o.start(t); o.stop(t + dur + 0.02); }
+    fl.connect(g); g.connect(Snd.duck);
+  },
+  // drone: a soft sub-bass and fifth that swell over a whole bar (soundscapes)
+  drone(t, f, dur) {
+    const c = Snd.ctx, fl = c.createBiquadFilter(), g = c.createGain();
+    fl.type = 'lowpass'; fl.frequency.value = 420;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.15, t + dur * 0.3); g.gain.setValueAtTime(0.15, t + dur * 0.8); g.gain.exponentialRampToValueAtTime(0.001, t + dur + 0.2);
+    for (const [m, type] of [[1, 'sine'], [1.5, 'triangle'], [2, 'sawtooth']]) { const o = c.createOscillator(); o.type = type; o.frequency.value = f * m; o.connect(fl); o.start(t); o.stop(t + dur + 0.25); }
+    fl.connect(g); g.connect(Snd.music);
+  },
+  // soft plucked synth for melodies, a little like a mallet or harp
+  pluck(t, f, dur) {
+    const c = Snd.ctx, fl = c.createBiquadFilter(), g = c.createGain();
+    fl.type = 'lowpass'; fl.frequency.setValueAtTime(5000, t); fl.frequency.exponentialRampToValueAtTime(700, t + 0.25);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.003); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    for (const [type, m, det] of [['triangle', 1, 0], ['sawtooth', 1, 6], ['sine', 2, 0]]) { const o = c.createOscillator(); o.type = type; o.frequency.value = f * m; o.detune.value = det; o.connect(fl); o.start(t); o.stop(t + dur + 0.02); }
+    fl.connect(g); g.connect(Snd.duck); g.connect(Snd.send); const v = c.createGain(); v.gain.value = 0.6; g.connect(v); v.connect(Snd.verbSend);
+  },
+  // bell: sine partials at slightly inharmonic ratios with a long tail (soundscapes)
+  bell(t, f, dur) {
+    const c = Snd.ctx, g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.055, t + 0.005); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    for (const [m, a] of [[1, 1], [2.76, 0.35], [5.4, 0.12]]) { const o = c.createOscillator(), og = c.createGain(); o.type = 'sine'; o.frequency.value = f * m; og.gain.value = a; o.connect(og); og.connect(g); o.start(t); o.stop(t + dur + 0.05); }
+    g.connect(Snd.music); g.connect(Snd.send); const v = c.createGain(); v.gain.value = 0.9; g.connect(v); v.connect(Snd.verbSend);
   },
   // 303-style acid: resonant filter with an envelope, accents and slides
   acid(t, f, dur, cut, p) {
@@ -950,7 +1044,7 @@ class Game extends Phaser.Scene {
     if (ev.drop0) this.flash(0.12);
     if (ev.s === 0 && ev.bar === 0 && ev.song.isBoss && !this.boss) {
       this.queue = [];
-      this.banner('WARNING', `The Broodmother  ·  ${ev.song.bpm} BPM`, '#ff4d6d'); this.spawnBoss();
+      this.banner('WARNING', `The Broodmother  ·  ${ev.song.style}  ·  ${ev.song.bpm} BPM`, '#ff4d6d'); this.spawnBoss();
     }
   }
   get waveF() { return 1 + (this.wave - 1) * 0.1; }
