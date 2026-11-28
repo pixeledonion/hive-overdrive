@@ -8,7 +8,7 @@
 <title>Hive Overdrive</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;700&family=Press+Start+2P&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;700&display=swap">
 <style>
 /* Layout: one full-screen portrait play field, letterboxed on wide screens. Single dark neon look by choice. */
 :root {
@@ -206,11 +206,18 @@ const Snd = {
     if (!c || !buf || this.muted) return 0;
     const t = Mus.on ? Math.max(c.currentTime + 0.02, Mus.nextGrid(4)) : c.currentTime + 0.02, dur = buf.duration;
     const src = c.createBufferSource(), hp = c.createBiquadFilter(), drive = c.createWaveShaper(), out = c.createGain();
-    src.buffer = buf; hp.type = 'highpass'; hp.frequency.value = 90; drive.curve = driveCurve(1.6); out.gain.value = 0.5;
-    src.connect(hp); hp.connect(drive); drive.connect(out); out.connect(this.fx);
-    const rm = c.createGain(), car = c.createOscillator(), rmg = c.createGain();          // ring modulation: the robot edge
-    rm.gain.value = 0; car.type = 'sine'; car.frequency.value = key === 'laser' ? 95 : 55; rmg.gain.value = 0.45;
+    src.buffer = buf; hp.type = 'highpass'; hp.frequency.value = 90; drive.curve = driveCurve(1.6); out.gain.value = 0.3;
+    const dry = c.createGain(); dry.gain.value = 0.3;                                       // only a little of the plain voice
+    src.connect(hp); hp.connect(drive); drive.connect(dry); dry.connect(out); out.connect(this.fx);
+    const rm = c.createGain(), car = c.createOscillator(), rmg = c.createGain();          // ring modulation: the main robot sound
+    rm.gain.value = 0; car.type = 'sine'; car.frequency.value = key === 'laser' ? 60 : 45; rmg.gain.value = 0.9;
     car.connect(rm.gain); hp.connect(rm); rm.connect(rmg); rmg.connect(out); car.start(t); car.stop(t + dur + 0.1);
+    const crush = c.createWaveShaper(), crg = c.createGain(), steps = new Float32Array(1024);   // bit-crusher: digital, lo-fi crunch
+    for (let i = 0; i < 1024; i++) steps[i] = Math.round((i / 512 - 1) * 6) / 6;
+    crush.curve = steps; crg.gain.value = 0.35; hp.connect(crush); crush.connect(crg); crg.connect(out);
+    const comb = c.createDelay(0.05), cfb = c.createGain(), clp = c.createBiquadFilter(), cg = c.createGain();   // comb filter: tinny, metallic ring
+    comb.delayTime.value = 0.008; cfb.gain.value = 0.7; clp.type = 'lowpass'; clp.frequency.value = 3500; cg.gain.value = 0.45;
+    out.connect(comb); comb.connect(clp); clp.connect(cfb); cfb.connect(comb); clp.connect(cg); cg.connect(this.fx);
     const dl = c.createDelay(1), fb = c.createGain(), lp = c.createBiquadFilter(), wet = c.createGain();   // dotted-eighth echo
     dl.delayTime.value = Mus.on ? Math.min(0.9, Mus.step * 3) : 0.3; fb.gain.value = 0.38; lp.type = 'lowpass'; lp.frequency.value = 2500; wet.gain.value = 0.5;
     out.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(wet); wet.connect(this.fx);
@@ -223,7 +230,7 @@ const Snd = {
     this.noise(0.55, 0.08, 7000, 300, t, 'bandpass');                                      // sweep
     if (Mus.song) { const sg = c.createGain(); sg.gain.value = 0.6; sg.connect(this.fx); Mus.stab(t, [0, 2, 4].map(d => mtof(Mus.scale(d))), sg); }   // chord stab in key
     const m = this.music.gain; m.cancelScheduledValues(t); m.setTargetAtTime(0.32, t, 0.03); m.setTargetAtTime(0.75, t + dur + 0.15, 0.25);
-    setTimeout(() => { [src, hp, drive, out, rm, rmg, dl, fb, lp, wet, fl, fld, flfb, flw].forEach(n => n.disconnect()); }, (t - c.currentTime + dur + 4) * 1000);
+    setTimeout(() => { [src, hp, drive, dry, out, rm, rmg, crush, crg, comb, cfb, clp, cg, dl, fb, lp, wet, fl, fld, flfb, flw].forEach(n => n.disconnect()); }, (t - c.currentTime + dur + 4) * 1000);
     return t - c.currentTime;
   },
   setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : 0.85; },
@@ -1563,7 +1570,7 @@ class Game extends Phaser.Scene {
   announceWeapon(w) {
     const lag = Snd.announce(w), name = w === 'laser' ? 'LASER BEAM' : 'SPREAD SHOT', col = w === 'laser' ? '#5ff2ff' : '#ff8a3d';
     this.time.delayedCall(lag * 1000, () => {
-      const y = H * 0.32, arcade = { fontFamily: '"Press Start 2P", "Courier New", monospace', fontSize: '30px', color: 'rgba(0,0,0,0)', strokeThickness: 3 };
+      const y = H * 0.32, arcade = { ...st(46), color: 'rgba(0,0,0,0)', strokeThickness: 3 };          // same font as HULL LOST, outline only
       const glow = this.add.text(W / 2 + 5, y, name, { ...arcade, stroke: '#ff5fd2' }).setOrigin(0.5).setDepth(129).setAlpha(0.6).setBlendMode(Phaser.BlendModes.ADD);
       const main = this.add.text(W / 2, y, name, { ...arcade, stroke: col }).setOrigin(0.5).setDepth(130);
       const ts = [glow, main];
@@ -1828,7 +1835,7 @@ const boot = () => new Phaser.Game({
   input: { activePointers: 2 },
   scene: [Game],
 });
-const fontReady = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('700 20px Oxanium'), document.fonts.load('20px "Press Start 2P"')]) : Promise.resolve();
+const fontReady = document.fonts && document.fonts.load ? document.fonts.load('700 20px Oxanium') : Promise.resolve();
 Promise.race([fontReady, new Promise(r => setTimeout(r, 1500))]).catch(() => {}).then(boot);
 })();
 </script>
