@@ -8,7 +8,7 @@
 <title>Hive Overdrive</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;700&family=Press+Start+2P&display=swap">
 <style>
 /* Layout: one full-screen portrait play field, letterboxed on wide screens. Single dark neon look by choice. */
 :root {
@@ -206,7 +206,7 @@ const Snd = {
     if (!c || !buf || this.muted) return 0;
     const t = Mus.on ? Math.max(c.currentTime + 0.02, Mus.nextGrid(4)) : c.currentTime + 0.02, dur = buf.duration;
     const src = c.createBufferSource(), hp = c.createBiquadFilter(), drive = c.createWaveShaper(), out = c.createGain();
-    src.buffer = buf; hp.type = 'highpass'; hp.frequency.value = 90; drive.curve = driveCurve(1.6); out.gain.value = 0.9;
+    src.buffer = buf; hp.type = 'highpass'; hp.frequency.value = 90; drive.curve = driveCurve(1.6); out.gain.value = 0.5;
     src.connect(hp); hp.connect(drive); drive.connect(out); out.connect(this.fx);
     const rm = c.createGain(), car = c.createOscillator(), rmg = c.createGain();          // ring modulation: the robot edge
     rm.gain.value = 0; car.type = 'sine'; car.frequency.value = key === 'laser' ? 95 : 55; rmg.gain.value = 0.45;
@@ -214,12 +214,16 @@ const Snd = {
     const dl = c.createDelay(1), fb = c.createGain(), lp = c.createBiquadFilter(), wet = c.createGain();   // dotted-eighth echo
     dl.delayTime.value = Mus.on ? Math.min(0.9, Mus.step * 3) : 0.3; fb.gain.value = 0.38; lp.type = 'lowpass'; lp.frequency.value = 2500; wet.gain.value = 0.5;
     out.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(wet); wet.connect(this.fx);
+    const fl = c.createDelay(0.05), fla = c.createOscillator(), fld = c.createGain(), flfb = c.createGain(), flw = c.createGain();   // flanger: a sweeping jet-plane whoosh
+    fl.delayTime.value = 0.004; fla.frequency.value = 0.9; fld.gain.value = 0.003; flfb.gain.value = 0.6; flw.gain.value = 0.55;
+    fla.connect(fld); fld.connect(fl.delayTime); out.connect(fl); fl.connect(flfb); flfb.connect(fl); fl.connect(flw); flw.connect(this.fx);
+    fla.start(t); fla.stop(t + dur + 1.5);
     src.start(t);
-    this.tone(150, 40, 0.5, 'sine', 0.35, t);                                              // sub drop
-    this.noise(0.55, 0.12, 7000, 300, t, 'bandpass');                                      // sweep
-    if (Mus.song) Mus.stab(t, [0, 2, 4].map(d => mtof(Mus.scale(d))), this.fx);           // chord stab in key
+    this.tone(150, 40, 0.5, 'sine', 0.22, t);                                              // sub drop
+    this.noise(0.55, 0.08, 7000, 300, t, 'bandpass');                                      // sweep
+    if (Mus.song) { const sg = c.createGain(); sg.gain.value = 0.6; sg.connect(this.fx); Mus.stab(t, [0, 2, 4].map(d => mtof(Mus.scale(d))), sg); }   // chord stab in key
     const m = this.music.gain; m.cancelScheduledValues(t); m.setTargetAtTime(0.32, t, 0.03); m.setTargetAtTime(0.75, t + dur + 0.15, 0.25);
-    setTimeout(() => { [src, hp, drive, out, rm, rmg, dl, fb, lp, wet].forEach(n => n.disconnect()); }, (t - c.currentTime + dur + 4) * 1000);
+    setTimeout(() => { [src, hp, drive, out, rm, rmg, dl, fb, lp, wet, fl, fld, flfb, flw].forEach(n => n.disconnect()); }, (t - c.currentTime + dur + 4) * 1000);
     return t - c.currentTime;
   },
   setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : 0.85; },
@@ -1559,13 +1563,14 @@ class Game extends Phaser.Scene {
   announceWeapon(w) {
     const lag = Snd.announce(w), name = w === 'laser' ? 'LASER BEAM' : 'SPREAD SHOT', col = w === 'laser' ? '#5ff2ff' : '#ff8a3d';
     this.time.delayedCall(lag * 1000, () => {
-      const y = H * 0.3, ts = [];
-      [['#ff5fd2', -4], ['#5ff2ff', 4]].forEach(([c, dx]) => ts.push(this.add.text(W / 2 + dx, y, name, st(50, c)).setOrigin(0.5).setDepth(129).setAlpha(0.55).setBlendMode(Phaser.BlendModes.ADD)));
-      const main = this.add.text(W / 2, y, name, { ...st(50, col), stroke: '#05030f', strokeThickness: 8 }).setOrigin(0.5).setDepth(130); ts.push(main);
-      ts.forEach(t => t.setScale(1.6));
-      this.tweens.add({ targets: ts, scale: 1, duration: 260, ease: 'Back.easeOut' });
-      this.tweens.add({ targets: [ts[0], ts[1]], x: W / 2, duration: 320, ease: 'Cubic.easeOut' });   // the colour fringes snap together
-      this.tweens.add({ targets: ts, alpha: 0, y: y - 24, delay: 1100, duration: 350, onComplete: () => ts.forEach(t => t.destroy()) });
+      const y = H * 0.32, arcade = { fontFamily: '"Press Start 2P", "Courier New", monospace', fontSize: '30px', color: 'rgba(0,0,0,0)', strokeThickness: 3 };
+      const glow = this.add.text(W / 2 + 5, y, name, { ...arcade, stroke: '#ff5fd2' }).setOrigin(0.5).setDepth(129).setAlpha(0.6).setBlendMode(Phaser.BlendModes.ADD);
+      const main = this.add.text(W / 2, y, name, { ...arcade, stroke: col }).setOrigin(0.5).setDepth(130);
+      const ts = [glow, main];
+      ts.forEach(t => t.setScale(0.8));
+      this.tweens.add({ targets: glow, x: W / 2, duration: 300, ease: 'Cubic.easeOut' });                  // the pink fringe locks on
+      this.tweens.add({ targets: ts, scale: 2.6, duration: 2000, ease: 'Sine.easeIn' });                  // zoom in...
+      this.tweens.add({ targets: ts, alpha: 0, duration: 2000, ease: 'Quad.easeIn', onComplete: () => ts.forEach(t => t.destroy()) });   // ...and fade away
     });
   }
   // power-ups fill a charge; each weapon level needs one more than the last (1, 2, 3, 4)
@@ -1823,7 +1828,7 @@ const boot = () => new Phaser.Game({
   input: { activePointers: 2 },
   scene: [Game],
 });
-const fontReady = document.fonts && document.fonts.load ? document.fonts.load('700 20px Oxanium') : Promise.resolve();
+const fontReady = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('700 20px Oxanium'), document.fonts.load('20px "Press Start 2P"')]) : Promise.resolve();
 Promise.race([fontReady, new Promise(r => setTimeout(r, 1500))]).catch(() => {}).then(boot);
 })();
 </script>
