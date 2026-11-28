@@ -31,7 +31,7 @@ Build original, modern arcade shooter games with fluid controls, ship upgrades, 
 **Weapons and pickups**
 - Spread shot and piercing laser, each with 5 power levels.
 - Seeker pods: homing missiles (bought in the shop).
-- Pickups: P (power), S/L (weapon swap), H (shield), B (bomb). Gems are pulled in by a magnet.
+- Pickups: P (power), a cycling weapon capsule (S/L/O, see section 5), H (shield), B (bomb). Gems are pulled in by a magnet.
 
 **Upgrade shop between waves (paid with gems)**
 - Overclock (fire rate), Seeker Pods, Gem Magnet, Shield Cell, Nova Bomb, Spare Hull (extra life).
@@ -74,10 +74,27 @@ Build original, modern arcade shooter games with fluid controls, ship upgrades, 
 - **Sting proximity bonus:** kills within 200 px of the ship drop 1 to 5 extra gems by distance; two faint gold rings show the zone.
 - **Breakable boss parts:** two wings (side fans), mandibles (aimed bursts) and two pods (rings). Breaking a part stops its attack, makes the core attack faster, and drops gems; breaking all five pays an "Exoskeleton Strip" bonus.
 - **Hover focus:** holding your finger still for a quarter second (or holding Shift) narrows the gun into the piercing laser, slows the ship and shows the hitbox.
-- Each level rotates through six track styles (Progressive House, Trance, Acid Trance, Deep Progressive, Goa, Piano House) in a new key, and has its own sky colour. The wave number is no longer shown.
+- (Replaced on 28 November, see section 5.) Each level rotates through six track styles (Progressive House, Trance, Acid Trance, Deep Progressive, Goa, Piano House) in a new key, and has its own sky colour. The wave number is no longer shown.
 - **Slower weapon power:** each power level needs more power-ups (1, 2, 3, then 4), shown as pips next to the weapon; power-ups drop less often, and enemy health gains 10% per wave. **Difficulty buttons** on the title screen replace "tap to launch": Easy (drone 2, sniper 3, splitter 5, tank 12 hits) or Normal (3, 4, 6, 14).
 - Not built yet: the practice menu for cleared boss phases.
 - Research reports: `docs/research/top-10-shmups.md` (ten great shmups) and `docs/research/super-aleste.md` (Super Aleste's weapon modes, power-as-armour and pacing, with ideas for Hive Overdrive).
+
+### 5. Weapons, music and announcer update (merged to main 28 November 2026)
+Built and play-tested on the `test/living-beam` branch, then merged. The previous main is backed up as the branch `backup/main-2026-11-28` and the tag `backup-before-living-beam`.
+
+**Three weapons** (each with 5 power levels and its own hold-still focus form)
+- **Spread Shot:** a fan of bolts. Focus folds it into a tight forward cone.
+- **Laser Beam ("living beam"):** one continuous beam from the ship to the top of the screen, inspired by Super Aleste's laser. While moving, its top trails behind like a hose (sweep); holding still snaps it straight, violet and narrower, with 1.5 times damage (lance). Damage ticks every 0.05 s; it pierces normal enemies but stops at boss armour and boss parts. Homing tracers from level 2; from level 3 the core cuts up to 2 enemy bullets every 0.15 s, but never boss bullets. Pulses on level-up. Sound: an electric "crackle" in the track's key (chosen from seven test sounds).
+- **Pollen Burst:** one round lime orb per shot that grows with power (0.45x to 1.2x) and hits for 2 to 6. On impact it bursts into spread-shot bullets spiking out from its centre (6, 8, 10, 13 or 16 by level) that fly on to hit other enemies. Focus fires orbs faster and turns the burst into a forward fan.
+
+**Weapon capsule:** one weapon drop that cycles Spread, Laser, Pollen every 1.5 s (starting on the next weapon after yours); you get what it shows when caught, and catching your current weapon counts as a power charge. Weapon pickups (S, L, O) are drawn inverted (solid colour, dark letter) so they look different from P, H and B.
+
+**Weapon announcer:** switching weapons plays a spoken name ("Spread shot!", "Laser beam!", "Pollen burst!") on the next beat, generated with Piper text-to-speech (LibriTTS voice, CC BY 4.0, credited in README) and processed to sound robotic (ring modulation, bit-crusher, metallic comb filter, flanger, tempo-synced echo), with a sub drop, sweep and chord stab while the music dips. A hollow outline title in the game font (max 50% opacity) flickers in, sways, throws echo outlines and zooms in while fading over 2 seconds.
+
+**Music: a different style, key and tempo for every level** (replaces the six-style rotation above)
+- Levels 1 to 12: Progressive House, Melodic House, Breakbeat, Soundscape, Trance, Electro, Melodic Trance, Acid Breaks, Dark Soundscape, Goa, Piano House, Rave Breaks. Each has its own key and mode (now including major, lydian, mixolydian and harmonic minor) and tempo (100 to 146 BPM).
+- New grooves (breaks, electro, an ambient pulse for soundscapes) and voices (reese bass, sub drone, pluck, bell). Melodic tracks get a stepwise, call-and-answer melody.
+- Bosses are always fast four-to-the-floor techno (146 to 165 BPM, rising through the game), each with its own flavour (acid, hard, rave, industrial, peak-time) and usually a new key.
 
 ## Decisions and recommendations so far
 
