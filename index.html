@@ -706,8 +706,9 @@ function makeTextures(s) {
   for (const k in PU) T('pu_' + k, 44, 44, c => {
     glow(c, 22, 22, 22, PU[k].rgb, 0.55);
     const hex = []; for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; hex.push([22 + Math.cos(a) * 14, 22 + Math.sin(a) * 14]); }
-    poly(c, hex, '#120d33', PU[k].hex, 2.5, 10);
-    c.fillStyle = PU[k].hex; c.font = 'bold 17px "Trebuchet MS", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(k, 22, 23);
+    const inv = k === 'S' || k === 'L';                                 // weapon pickups are inverted: solid colour, dark letter
+    poly(c, hex, inv ? PU[k].hex : '#120d33', inv ? '#ffffff' : PU[k].hex, 2.5, 10);
+    c.fillStyle = inv ? '#05030f' : PU[k].hex; c.font = 'bold 17px "Trebuchet MS", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(k, 22, 23);
   });
   T('ring', 128, 128, c => { c.shadowColor = '#fff'; c.shadowBlur = 10; c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = 4; c.beginPath(); c.arc(64, 64, 52, 0, Math.PI * 2); c.stroke(); });
   T('bubble', 88, 88, c => { glow(c, 44, 44, 44, '95,242,255', 0.18); circle(c, 44, 44, 36, null, '#7ff6ff', 2, 10); });
@@ -1571,13 +1572,25 @@ class Game extends Phaser.Scene {
     const lag = Snd.announce(w), name = w === 'laser' ? 'LASER BEAM' : 'SPREAD SHOT', col = w === 'laser' ? '#5ff2ff' : '#ff8a3d';
     this.time.delayedCall(lag * 1000, () => {
       const y = H * 0.32, arcade = { ...st(46), color: 'rgba(0,0,0,0)', strokeThickness: 3 };          // same font as HULL LOST, outline only
-      const glow = this.add.text(W / 2 + 5, y, name, { ...arcade, stroke: '#ff5fd2' }).setOrigin(0.5).setDepth(129).setAlpha(0.6).setBlendMode(Phaser.BlendModes.ADD);
+      const glow = this.add.text(W / 2 + 5, y, name, { ...arcade, stroke: '#ff5fd2' }).setOrigin(0.5).setDepth(129).setBlendMode(Phaser.BlendModes.ADD);
       const main = this.add.text(W / 2, y, name, { ...arcade, stroke: col }).setOrigin(0.5).setDepth(130);
-      const ts = [glow, main];
-      ts.forEach(t => t.setScale(0.8));
-      this.tweens.add({ targets: glow, x: W / 2, duration: 300, ease: 'Cubic.easeOut' });                  // the pink fringe locks on
-      this.tweens.add({ targets: ts, scale: 2.6, duration: 2000, ease: 'Sine.easeIn' });                  // zoom in...
-      this.tweens.add({ targets: ts, alpha: 0, duration: 2000, ease: 'Quad.easeIn', onComplete: () => ts.forEach(t => t.destroy()) });   // ...and fade away
+      const echoAt = [0.1, 0.25, 0.4]; let echoes = 0;
+      this.tweens.addCounter({ from: 0, to: 1, duration: 2000,
+        onUpdate: tw => {
+          const p = tw.getValue(), sc = 0.8 + 1.8 * (1 - Math.cos(p * Math.PI / 2));     // zoom in, speeding up
+          let a = 0.5 * (1 - p * p);                                                        // max 50% opacity, fading away
+          let jx = 0;
+          if (p < 0.14) { a *= rand(0.25, 1); jx = rand(-7, 7); }                           // glitchy flicker-in
+          const rot = Math.sin(p * Math.PI * 3) * 0.035 * (1 - p);                         // gentle sway
+          main.setScale(sc).setAlpha(a).setRotation(rot).setX(W / 2 + jx);
+          glow.setScale(sc * 1.02).setAlpha(a * 0.6).setRotation(-rot).setX(W / 2 + 5 * (1 - Math.min(1, p / 0.15)) - jx);   // pink fringe locks on
+          while (echoes < echoAt.length && p >= echoAt[echoes]) {                           // echoes rush outward: a tunnel effect
+            echoes++;
+            const e = this.add.text(W / 2, y, name, { ...arcade, stroke: col }).setOrigin(0.5).setDepth(128).setScale(sc).setAlpha(0.22).setBlendMode(Phaser.BlendModes.ADD);
+            this.tweens.add({ targets: e, scale: sc * 2.2, alpha: 0, duration: 650, ease: 'Cubic.easeOut', onComplete: () => e.destroy() });
+          }
+        },
+        onComplete: () => { main.destroy(); glow.destroy(); } });
     });
   }
   // power-ups fill a charge; each weapon level needs one more than the last (1, 2, 3, 4)
