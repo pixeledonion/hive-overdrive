@@ -282,20 +282,21 @@ const LEVEL_MUSIC = [
   { style: 'Piano House',       root: 34, scale: 'major',      bpm: 124, groove: 'four',    kit: '808', bass: 'offbeat', lead: 'stab',  melodic: true },
   { style: 'Rave Breaks',       root: 32, scale: 'minor',      bpm: 146, groove: 'breaks',  kit: '909', bass: 'reese',   lead: 'hoover' },
 ];
-// Every boss gets its own fast techno flavour, usually in a different key from its level
+// Every boss is fast four-to-the-floor techno (146-165 BPM, always well above its level's tempo),
+// each with its own flavour and usually in a new key
 const BOSS_MUSIC = [
-  { style: 'Acid Techno',       root: 40, scale: 'phrygian', bpm: 140, groove: 'four',    bass: 'acid',    lead: 'hoover',   layer: true },
-  { style: 'Hard Techno',       root: 36, scale: 'minor',    bpm: 145, groove: 'four',    bass: 'rumble',  lead: 'hardstab' },
-  { style: 'Breakbeat Techno',  root: 33, scale: 'minor',    bpm: 158, groove: 'breaks',  bass: 'reese',   lead: 'hoover' },
-  { style: 'Industrial Techno', root: 42, scale: 'phrygian', bpm: 142, groove: 'four',    bass: 'rolling', lead: 'gate',     perc: 'tomL' },
-  { style: 'Electro Techno',    root: 33, scale: 'minor',    bpm: 138, groove: 'electro', bass: 'square',  lead: 'arp',      layer: true, kit: '808' },
-  { style: 'Hard Techno',       root: 39, scale: 'harmonic', bpm: 148, groove: 'four',    bass: 'rumble',  lead: 'hardstab', layer: true },
-  { style: 'Acid Techno',       root: 35, scale: 'phrygian', bpm: 146, groove: 'four',    bass: 'acid',    lead: 'hoover',   layer: true },
-  { style: 'Breakbeat Techno',  root: 41, scale: 'minor',    bpm: 162, groove: 'breaks',  bass: 'reese',   lead: 'hardstab', layer: true },
-  { style: 'Industrial Techno', root: 32, scale: 'phrygian', bpm: 150, groove: 'four',    bass: 'rumble',  lead: 'gate',     perc: 'tomL' },
-  { style: 'Electro Techno',    root: 38, scale: 'minor',    bpm: 144, groove: 'electro', bass: 'acid',    lead: 'hoover',   kit: '808' },
-  { style: 'Hard Techno',       root: 36, scale: 'minor',    bpm: 152, groove: 'four',    bass: 'rumble',  lead: 'hoover',   layer: true },
-  { style: 'Rave Techno',       root: 34, scale: 'harmonic', bpm: 160, groove: 'breaks',  bass: 'reese',   lead: 'hoover',   layer: true },
+  { style: 'Acid Techno',       root: 40, scale: 'phrygian', bpm: 146, groove: 'four', bass: 'acid',    lead: 'hoover',   layer: true },
+  { style: 'Hard Techno',       root: 36, scale: 'minor',    bpm: 150, groove: 'four', bass: 'rumble',  lead: 'hardstab' },
+  { style: 'Rave Techno',       root: 33, scale: 'minor',    bpm: 152, groove: 'four', bass: 'reese',   lead: 'hoover',   layer: true },
+  { style: 'Industrial Techno', root: 42, scale: 'phrygian', bpm: 148, groove: 'four', bass: 'rolling', lead: 'gate',     perc: 'tomL' },
+  { style: 'Peak-Time Techno',  root: 33, scale: 'minor',    bpm: 150, groove: 'four', bass: 'square',  lead: 'arp',      layer: true },
+  { style: 'Hard Techno',       root: 39, scale: 'harmonic', bpm: 154, groove: 'four', bass: 'rumble',  lead: 'hardstab', layer: true },
+  { style: 'Acid Techno',       root: 35, scale: 'phrygian', bpm: 152, groove: 'four', bass: 'acid',    lead: 'hoover' },
+  { style: 'Rave Techno',       root: 41, scale: 'minor',    bpm: 156, groove: 'four', bass: 'reese',   lead: 'hardstab', layer: true },
+  { style: 'Industrial Techno', root: 32, scale: 'phrygian', bpm: 155, groove: 'four', bass: 'rumble',  lead: 'gate',     perc: 'tomL' },
+  { style: 'Peak-Time Techno',  root: 38, scale: 'minor',    bpm: 158, groove: 'four', bass: 'acid',    lead: 'hoover' },
+  { style: 'Hard Techno',       root: 36, scale: 'minor',    bpm: 160, groove: 'four', bass: 'rumble',  lead: 'hoover',   layer: true },
+  { style: 'Rave Techno',       root: 34, scale: 'harmonic', bpm: 165, groove: 'four', bass: 'reese',   lead: 'hoover',   layer: true },
 ];
 const BREAK_KICKS = [[0, 10], [0, 3, 10], [0, 6, 10], [0, 10, 11], [0, 7, 10]];
 const BREAK_GHOSTS = [[7, 9], [7, 14], [9, 15], [2, 7, 9], [6, 9, 15]];
@@ -458,7 +459,7 @@ const Mus = {
       const cut = B.bass === 1 ? 260 + (B.i / B.n) * 500 : 750;
       if (song.bass === 'acid') { if (song.acid[s].on) this.acid(t, bf * Math.pow(2, scaleNote(song.scale, song.acid[s].deg) / 12) / 1, st * 0.95, B.bass === 1 ? 500 : 900, song.acid[s]); }
       else if (song.bass === 'offbeat') { if (s % 4 === 2) this.bass(t, bf, st * 1.7, cut); }
-      else if (song.bass === 'reese') { if (song.kicks.includes(s)) this.reese(t, bf, st * 3.5, cut); }
+      else if (song.bass === 'reese') { if (G === 'four' ? s % 4 === 2 : song.kicks.includes(s)) this.reese(t, bf, st * (G === 'four' ? 1.8 : 3.5), cut); }
       else if (song.bass === 'drone') { if (s === 0) this.drone(t, bf, st * 16); }
       else if (song.bass === 'rumble') { if (s % 4 !== 0) this.bass(t, bf, st * 0.7, 170, 'sine'); }
       else if (song.bass === 'square') { if (song.kicks.includes(s) || (s % 4 === 2 && s > 7)) this.bass(t, bf * (s === 14 ? 2 : 1), st * 0.9, cut, 'square'); }
