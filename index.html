@@ -77,6 +77,7 @@ const PU = {
 // buffers at start-up (cheap to play back on a phone). Bass, acid, stabs, pads and leads are live synths.
 // Every level gets its own original track; gameplay events are booked on the same audio clock.
 const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+const BEAM_SOUNDS = ['HUM', 'PLASMA', 'CRACKLE', 'CHORD', 'PULSE', 'ZAP', 'OFF'];   // test: switchable beam sounds (V key or pause menu)
 function rng(seed) {
   let a = seed >>> 0;
   return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -709,6 +710,7 @@ class Game extends Phaser.Scene {
   create() {
     makeTextures(this);
     this.hi = 0; try { this.hi = +localStorage.getItem('hive-overdrive-hi') || 0; } catch (e) {}
+    this.beamSnd = 0; try { this.beamSnd = Phaser.Math.Clamp(+localStorage.getItem('hive-beam-sound') || 0, 0, BEAM_SOUNDS.length - 1); } catch (e) {}
     this.t = 0; this.state = 'title'; this.paused = false; this.hitStop = 0;
     this.touch = this.sys.game.device.input.touch;
 
@@ -755,6 +757,7 @@ class Game extends Phaser.Scene {
       if (k === 'n' && this.state === 'play' && !this.paused) { this.levelEnd(); return; }
       if (k === 'p' || k === 'escape') this.togglePause();
       else if (k === 'm') this.toggleMute();
+      else if (k === 'v') this.cycleBeamSound();
       else if (k === 'b' || k === 'x') this.bomb();
       else if (k === ' ' || k === 'enter') { if (this.state === 'shop') this.closeShop(); else this.primaryAction(); }
     });
@@ -810,6 +813,7 @@ class Game extends Phaser.Scene {
       { x: W / 2 - 130, y: 650, r: 36, fn: () => this.pickLevel(-1), when: () => this.state === 'title' },
       { x: W / 2 + 130, y: 650, r: 36, fn: () => this.pickLevel(1), when: () => this.state === 'title' },
       { x: W / 2, y: H / 2 + 120, r: 70, fn: () => { this.togglePause(); this.levelEnd(); }, when: () => this.state === 'play' && this.paused },
+      { x: W / 2, y: H / 2 + 200, r: 75, fn: () => this.cycleBeamSound(), when: () => this.state === 'play' && this.paused },
     ];
   }
   buildTitle() {
@@ -842,6 +846,11 @@ class Game extends Phaser.Scene {
     this.pauseUI.add(this.add.text(W / 2, H / 2 + 34, this.touch ? 'Tap to resume' : 'Press P or click to resume', st(16, '#8a83b8')).setOrigin(0.5));
     this.pauseUI.add(this.add.rectangle(W / 2, H / 2 + 120, 220, 54, 0x120d33, 1).setStrokeStyle(2, 0x5ff2ff));
     this.pauseUI.add(this.add.text(W / 2, H / 2 + 120, 'SKIP LEVEL (TEST)', st(16, '#5ff2ff')).setOrigin(0.5));
+    this.pauseUI.add(this.add.rectangle(W / 2, H / 2 + 200, 300, 54, 0x120d33, 1).setStrokeStyle(2, 0xb48cff));
+    this.beamSndText = this.add.text(W / 2, H / 2 + 200, '', st(16, '#d9c4ff')).setOrigin(0.5);
+    this.pauseUI.add(this.beamSndText);
+    this.pauseUI.add(this.add.text(W / 2, H / 2 + 240, 'Tap to change, then resume to hear it', st(13, '#8a83b8')).setOrigin(0.5));
+    this.beamSndText.setText(`BEAM SOUND: ${BEAM_SOUNDS[this.beamSnd]}  ▶`);
     this.overUI = this.add.container(0, 0).setDepth(190).setVisible(false);
     this.overUI.add(this.add.rectangle(W / 2, H / 2, W, 330, 0x05030f, 0.82));
     this.overUI.add(this.add.text(W / 2, H / 2 - 110, 'HULL LOST', st(52, '#ff4d6d')).setOrigin(0.5));
@@ -1162,20 +1171,79 @@ class Game extends Phaser.Scene {
     if (end > -10) g.fillStyle(0xffffff, 0.8).fillCircle(last.x, last.y, ww * 0.8 + 3);  // splash where armour stops it
     if (Math.random() < 0.5) { const y = rand(Math.max(end, 0), b.y0); this.hitFx.explode(1, this.beamX(y), y); }
   }
-  beamHum(on) {                                                     // one held tone in the track's key instead of per-shot sounds
+  // ---- beam sound: one held sound in the track's key, with several test versions to compare
+  cycleBeamSound() {
+    this.beamSnd = (this.beamSnd + 1) % BEAM_SOUNDS.length;
+    try { localStorage.setItem('hive-beam-sound', this.beamSnd); } catch (e) {}
+    const name = BEAM_SOUNDS[this.beamSnd];
+    this.beamSndText.setText(`BEAM SOUND: ${name}  ▶`);
+    if (!this.paused && this.state === 'play') this.popup(this.player.x, this.player.y - 60, 'BEAM SOUND: ' + name, '#d9c4ff', 18);
+  }
+  beamHum(on) {
     const c = Snd.ctx; if (!c) return;
-    if (!this.hum) {
-      const o1 = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
-      o1.type = 'sawtooth'; o2.type = 'square'; o2.detune.value = 7; f.type = 'lowpass'; f.Q.value = 4; g.gain.value = 0;
-      o1.connect(f); o2.connect(f); f.connect(g); g.connect(Snd.fx); o1.start(); o2.start();
-      this.hum = { o1, o2, f, g, on: false, note: 0 };
-    }
+    const kind = BEAM_SOUNDS[this.beamSnd];
+    if (this.hum && this.hum.kind !== kind) { this.hum.kill(); this.hum = null; }
+    if (!this.hum) this.hum = this.makeHum(c, kind);
     const h = this.hum, t = c.currentTime;
-    if (on !== h.on) { h.on = on; h.g.gain.setTargetAtTime(on ? 0.035 : 0, t, on ? 0.02 : 0.05); }
-    if (!on) return;
-    const n = Mus.scale(0) - 12;
-    if (n !== h.note) { h.note = n; const fr = mtof(n); h.o1.frequency.setTargetAtTime(fr, t, 0.05); h.o2.frequency.setTargetAtTime(fr * 2, t, 0.05); }
-    h.f.frequency.setTargetAtTime(500 + this.power * 350 + (this.focus ? 600 : 0) + Math.sin(this.t * 30) * 80, t, 0.03);
+    if (on !== h.on) { h.on = on; h.out.gain.setTargetAtTime(on ? h.vol : 0, t, on ? 0.02 : 0.05); }
+    if (on) h.update(t, mtof(Mus.scale(0) - 12), this.power, this.focus);
+  }
+  makeHum(c, kind) {
+    const out = c.createGain(), nodes = [];
+    out.gain.value = 0; out.connect(Snd.fx);
+    const osc = (type, f) => { const o = c.createOscillator(); o.type = type; o.frequency.value = f; o.start(); nodes.push(o); return o; };
+    const node = n => { nodes.push(n); return n; };
+    const h = { kind, out, on: false, vol: 0.035, update: () => {},
+      kill: () => { out.gain.setTargetAtTime(0, c.currentTime, 0.02); setTimeout(() => { nodes.forEach(n => { try { n.stop && n.stop(); } catch (e) {} n.disconnect(); }); out.disconnect(); }, 250); } };
+    switch (kind) {
+      case 'HUM': {            // the original: buzzy saw and square through a resonant filter
+        const o1 = osc('sawtooth', 110), o2 = osc('square', 220), f = node(c.createBiquadFilter());
+        o2.detune.value = 7; f.type = 'lowpass'; f.Q.value = 4; o1.connect(f); o2.connect(f); f.connect(out);
+        h.update = (t, fr, L, foc) => { o1.frequency.setTargetAtTime(fr, t, 0.05); o2.frequency.setTargetAtTime(fr * 2, t, 0.05); f.frequency.setTargetAtTime(500 + L * 350 + (foc ? 600 : 0) + Math.sin(this.t * 30) * 80, t, 0.03); };
+        break;
+      }
+      case 'PLASMA': {         // smooth, wobbling sine with a glassy overtone; wobbles faster in focus
+        const o = osc('sine', 220), o2 = osc('triangle', 330), lfo = osc('sine', 6), lg = node(c.createGain()), g2 = node(c.createGain());
+        lg.gain.value = 12; lfo.connect(lg); lg.connect(o.frequency); lg.connect(o2.frequency);
+        g2.gain.value = 0.35; o.connect(out); o2.connect(g2); g2.connect(out); h.vol = 0.07;
+        h.update = (t, fr, L, foc) => { o.frequency.setTargetAtTime(fr * 2, t, 0.05); o2.frequency.setTargetAtTime(fr * 3, t, 0.05); lfo.frequency.setTargetAtTime(foc ? 15 : 5 + L, t, 0.1); lg.gain.setTargetAtTime(foc ? 6 : 10 + L * 3, t, 0.1); };
+        break;
+      }
+      case 'CRACKLE': {        // electric sizzle: band-passed noise that crackles over a quiet low tone
+        const s = node(c.createBufferSource()), bp = node(c.createBiquadFilter()), cg = node(c.createGain()), o = osc('sine', 110), og = node(c.createGain());
+        s.buffer = Snd.buf; s.loop = true; s.start();
+        bp.type = 'bandpass'; bp.Q.value = 3; s.connect(bp); bp.connect(cg); cg.connect(out);
+        og.gain.value = 0.5; o.connect(og); og.connect(out); h.vol = 0.06;
+        h.update = (t, fr, L, foc) => { o.frequency.setTargetAtTime(fr, t, 0.05); bp.frequency.setTargetAtTime((foc ? 4500 : 2400) + L * 300, t, 0.05); cg.gain.setTargetAtTime(0.25 + Math.random() * 0.9, t, 0.008); };
+        break;
+      }
+      case 'CHORD': {          // warm detuned chord (root, fifth, octave) that opens up with level
+        const f = node(c.createBiquadFilter()); f.type = 'lowpass'; f.Q.value = 1; f.connect(out);
+        const os = [[1, -6], [1.5, 4], [2, 0], [2, 9]].map(([m, d]) => { const o = osc('sawtooth', 220 * m), g = node(c.createGain()); o.detune.value = d; g.gain.value = 0.25; o.connect(g); g.connect(f); return [o, m]; });
+        h.vol = 0.05;
+        h.update = (t, fr, L, foc) => { os.forEach(([o, m]) => o.frequency.setTargetAtTime(fr * m, t, 0.08)); f.frequency.setTargetAtTime(700 + L * 300 + (foc ? 900 : 0), t, 0.1); };
+        break;
+      }
+      case 'PULSE': {          // the hum chopped into 16th notes, locked to the music's tempo
+        const o = osc('square', 110), o2 = osc('sawtooth', 220), f = node(c.createBiquadFilter()), gate = node(c.createGain());
+        f.type = 'lowpass'; f.Q.value = 6; gate.gain.value = 0; o.connect(f); o2.connect(f); f.connect(gate); gate.connect(out);
+        h.vol = 0.06; h.next = 0;
+        h.update = (t, fr, L, foc) => {
+          o.frequency.setTargetAtTime(fr, t, 0.03); o2.frequency.setTargetAtTime(fr * 2, t, 0.03); f.frequency.setTargetAtTime(900 + L * 400 + (foc ? 800 : 0), t, 0.03);
+          const stp = Mus.on ? Mus.step : 0.12;
+          if (h.next < t) h.next = Mus.on ? Mus.nextGrid() : t;
+          while (h.next < t + 0.1) { gate.gain.setValueAtTime(1, h.next); gate.gain.setTargetAtTime(0, h.next + 0.01, stp * 0.3); h.next += stp; }
+        };
+        break;
+      }
+      case 'ZAP': {            // retro zaps, like the old laser bolts
+        h.vol = 0;
+        h.update = () => Snd.play('laser');
+        break;
+      }
+      default: h.vol = 0;      // OFF
+    }
+    return h;
   }
   fireMissiles() {
     const p = this.player, n = this.up.missile >= 2 ? 2 : 1;
