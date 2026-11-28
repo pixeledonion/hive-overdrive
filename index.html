@@ -701,13 +701,11 @@ function makeTextures(s) {
   T('bolt', 12, 28, c => { c.shadowColor = '#ffb84d'; c.shadowBlur = 7; c.fillStyle = '#fff3c4'; c.fillRect(4, 3, 4, 22); });
   T('laser', 10, 38, c => { c.shadowColor = '#5ff2ff'; c.shadowBlur = 7; c.fillStyle = '#e6ffff'; c.fillRect(3, 3, 4, 32); });
   T('tracer', 8, 22, c => { c.shadowColor = '#d58cff'; c.shadowBlur = 6; c.fillStyle = '#f6e8ff'; c.fillRect(3, 2, 2, 18); });
-  T('pollen', 24, 24, c => {
-    glow(c, 12, 12, 12, '182,255,95', 0.9);
-    c.save(); c.strokeStyle = '#eaffc8'; c.lineWidth = 1.5; c.shadowColor = '#b6ff5f'; c.shadowBlur = 6;
-    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; c.beginPath(); c.moveTo(12 + Math.cos(a) * 5, 12 + Math.sin(a) * 5); c.lineTo(12 + Math.cos(a) * 9, 12 + Math.sin(a) * 9); c.stroke(); }
-    c.restore(); circle(c, 12, 12, 4, '#ffffff');
+  T('pollen', 40, 40, c => {
+    glow(c, 20, 20, 20, '182,255,95', 0.85);
+    circle(c, 20, 20, 10, 'rgba(182,255,95,0.35)', '#e9ffcc', 2, 10);
+    circle(c, 20, 20, 5, '#ffffff');
   });
-  T('shard', 10, 10, c => { glow(c, 5, 5, 5, '182,255,95'); circle(c, 5, 5, 1.8, '#f4ffe0'); });
   T('missile', 14, 26, c => { glow(c, 7, 22, 5, '255,140,60'); poly(c, [[7, 1], [11, 8], [11, 19], [7, 17], [3, 19], [3, 8]], '#ffe1b0', '#ff8a3d', 1.5, 5); });
   const orb = (k, rgb) => T(k, 22, 22, c => { glow(c, 11, 11, 11, rgb, 0.95); circle(c, 11, 11, 3.6, '#ffffff'); });
   orb('orbP', '255,95,210'); orb('orbY', '255,214,90'); orb('orbB', '110,170,255');
@@ -1224,28 +1222,24 @@ class Game extends Phaser.Scene {
   // Slow glowing orbs that pop into a ring of shrapnel when they hit something: strong against packed formations.
   // Focus fires fewer, bigger orbs that hit harder and burst wider, for tanks and boss parts.
   firePollen() {
-    const p = this.player, L = this.power, x = p.x, y = p.y - 26;
-    if (this.focus) {
-      for (const o of L >= 4 ? [-10, 10] : [0]) {
-        const b = this.shot(x + o, y, 0, 520, 'pollen', 6, false);
-        if (b) { b.setScale(1.6); b.big = true; b.shards = 10 + L * 2; b.hw = b.hh = 11; }
-      }
-    } else {
-      const sets = [[0], [-0.1, 0.1], [-0.18, 0, 0.18], [-0.18, 0, 0.18], [-0.27, -0.09, 0.09, 0.27]][L - 1];
-      for (const a of sets) {
-        const b = this.shot(x + a * 40, y, a, L >= 4 ? 560 : 480, 'pollen', 2, false);
-        if (b) { b.shards = 6 + L; b.hw = b.hh = 7; }
-      }
+    const p = this.player, L = this.power;
+    const b = this.shot(p.x, p.y - 26, 0, this.focus ? 700 : 520, 'pollen', 1 + L, false);
+    if (b) {
+      const sc = [0.45, 0.6, 0.75, 0.95, 1.2][L - 1];                 // the orb grows with each power level
+      b.setScale(sc); b.hw = b.hh = 18 * sc; b.shards = [6, 8, 10, 13, 16][L - 1]; b.big = this.focus;
     }
     Snd.play('pollenFire');
   }
-  pollenBurst(b) {
-    const n = b.shards, sp = b.big ? 430 : 360, dmg = b.big ? 1.2 : 0.8, off = Math.random() * Math.PI;
+  // the orb bursts where it hits: spread-shot bullets spike out from its centre and fly on to hit other enemies
+  pollenBurst(b, hitEnemy) {
+    const n = b.shards, off = Math.random() * Math.PI * 2;
     for (let i = 0; i < n; i++) {
-      const s = this.shot(b.x, b.y, off + i * Math.PI * 2 / n, sp, 'shard', dmg, false);
-      if (s) { s.life = b.big ? 0.32 : 0.24; s.hw = s.hh = 4; }
+      // normal: a full ring; focus: a forward fan, so the burst carries on up into the formation
+      const a = b.big ? (i / (n - 1) - 0.5) * Math.PI * 0.75 : off + i * Math.PI * 2 / n;
+      const s = this.shot(b.x, b.y, a, 760, 'bolt', 1, false);
+      if (s && hitEnemy) s.hits = new Set([hitEnemy]);              // the bullets can't hit the enemy the orb just struck
     }
-    this.shock(b.x, b.y, 0xb6ff5f, b.big ? 1.2 : 0.6); this.emitter(0xb6ff5f).explode(b.big ? 10 : 5, b.x, b.y);
+    this.shock(b.x, b.y, 0xb6ff5f, 0.4 + b.scaleX * 0.8); this.emitter(0xb6ff5f).explode(4 + Math.round(b.scaleX * 8), b.x, b.y);
     Snd.play('pollenPop');
   }
 
@@ -1722,7 +1716,7 @@ class Game extends Phaser.Scene {
 
       // ---- auto fire
       this.fireT -= dt;
-      if (this.fireT <= 0) { this.fireT = (this.weapon === 'pollen' ? (this.focus ? 0.42 : 0.3) : 0.11) * (1 - 0.1 * this.up.rate); this.fireMain(); }
+      if (this.fireT <= 0) { this.fireT = (this.weapon === 'pollen' ? (this.focus ? 0.26 : 0.34) : 0.11) * (1 - 0.1 * this.up.rate); this.fireMain(); }
       if (this.up.missile > 0) { this.missT -= dt; if (this.missT <= 0) { this.missT = 1.0 - 0.2 * this.up.missile; this.fireMissiles(); } }
     }
     this.updateBeam(dt);
@@ -1739,7 +1733,6 @@ class Game extends Phaser.Scene {
       }
       if (b.life !== undefined) { b.life -= dt; if (b.life <= 0) { this.pShots.kill(b); return; } b.setAlpha(Math.min(1, b.life * 8)); }
       b.x += b.vx * dt; b.y += b.vy * dt;
-      if (b.kind === 'pollen') b.rotation += dt * 6;
       if (b.y < -40 || b.y > H + 40 || b.x < -40 || b.x > W + 40) this.pShots.kill(b);
     });
 
@@ -1822,7 +1815,7 @@ class Game extends Phaser.Scene {
         if (b.hits && b.hits.has(e)) continue;
         if (Math.abs(b.x - e.x) < e.rx + b.hw && Math.abs(b.y - e.y) < e.ry + b.hh) {
           this.damage(e, b.dmg, b.x, b.y);
-          if (b.pierce) b.hits.add(e); else { if (b.kind === 'pollen') this.pollenBurst(b); this.pShots.kill(b); break; }
+          if (b.pierce) b.hits.add(e); else { if (b.kind === 'pollen') this.pollenBurst(b, e); this.pShots.kill(b); break; }
         }
       }
     });
