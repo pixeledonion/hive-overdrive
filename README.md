@@ -13,6 +13,10 @@ Open `index.html` in a browser, or play the hosted version on GitHub Pages.
 
 One self-contained HTML file. Phaser loads from cdnjs. All art is drawn in code at startup and all sound is synthesized with the Web Audio API, so there are no asset files.
 
+## Credits
+
+- Weapon announcer voice ("Spread shot!", "Laser beam!"): generated with [Piper](https://github.com/rhasspy/piper) text-to-speech using its US English LibriTTS voice (speaker 805). The voice was trained on the [LibriTTS](http://www.openslr.org/60/) corpus by Heiga Zen et al., licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
 ## Copyright
 
 Copyright © 2026. All rights reserved. This code may not be copied, modified or redistributed without permission.
