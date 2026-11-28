@@ -80,7 +80,7 @@ Build original, modern arcade shooter games with fluid controls, ship upgrades, 
 - Research reports: `docs/research/top-10-shmups.md` (ten great shmups) and `docs/research/super-aleste.md` (Super Aleste's weapon modes, power-as-armour and pacing, with ideas for Hive Overdrive).
 
 ### 5. Weapons, music and announcer update (merged to main 28 November 2026)
-Built and play-tested on the `test/living-beam` branch, then merged. The previous main is backed up as the branch `backup/main-2026-11-28` and the tag `backup-before-living-beam`.
+Built and play-tested on the `test/living-beam` branch, then merged. The previous main is backed up as the branch `backup/main-2026-11-28` (an earlier snapshot is the tag `v1-original`).
 
 **Three weapons** (each with 5 power levels and its own hold-still focus form)
 - **Spread Shot:** a fan of bolts. Focus folds it into a tight forward cone.
