@@ -553,6 +553,7 @@ function makeTextures(s) {
   T('spark', 16, 16, c => glow(c, 8, 8, 8, '255,255,255'));
   T('bolt', 12, 28, c => { c.shadowColor = '#ffb84d'; c.shadowBlur = 7; c.fillStyle = '#fff3c4'; c.fillRect(4, 3, 4, 22); });
   T('laser', 10, 38, c => { c.shadowColor = '#5ff2ff'; c.shadowBlur = 7; c.fillStyle = '#e6ffff'; c.fillRect(3, 3, 4, 32); });
+  T('tracer', 8, 22, c => { c.shadowColor = '#d58cff'; c.shadowBlur = 6; c.fillStyle = '#f6e8ff'; c.fillRect(3, 2, 2, 18); });
   T('missile', 14, 26, c => { glow(c, 7, 22, 5, '255,140,60'); poly(c, [[7, 1], [11, 8], [11, 19], [7, 17], [3, 19], [3, 8]], '#ffe1b0', '#ff8a3d', 1.5, 5); });
   const orb = (k, rgb) => T(k, 22, 22, c => { glow(c, 11, 11, 11, rgb, 0.95); circle(c, 11, 11, 3.6, '#ffffff'); });
   orb('orbP', '255,95,210'); orb('orbY', '255,214,90'); orb('orbB', '110,170,255');
@@ -734,6 +735,7 @@ class Game extends Phaser.Scene {
 
     this.flashRect = this.add.rectangle(W / 2, H / 2, W, H, 0xffffff, 1).setDepth(150).setAlpha(0);
     this.bossBar = this.add.graphics().setDepth(101);
+    this.beamG = this.add.graphics().setDepth(16).setBlendMode(Phaser.BlendModes.ADD); this.resetBeam();
     this.core = this.add.image(0, 0, 'spark').setDepth(23).setBlendMode(Phaser.BlendModes.ADD).setScale(0.9).setVisible(false);   // hitbox shown in focus
     this.stingRing = this.add.graphics().setDepth(18); this.focus = false; this.stillT = 0; this.progBar = this.add.graphics().setDepth(101);
     this.pulseRect = this.add.rectangle(W / 2, H / 2, W, H, 0xff5fd2, 1).setDepth(3).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
@@ -873,7 +875,7 @@ class Game extends Phaser.Scene {
       combo: 0, comboT: 0, level: this.lvlSel, wave: 1 + (this.lvlSel - 1) * 3, invuln: 1, dead: false, paused: false, boss: null, fireT: 0, missT: 0.5, diveT: 3, waveRunning: false });
     this.up = { rate: 0, missile: 0, magnet: 0 };
     this.enemies.forEach(e => { (e.extras || []).forEach(x => x.destroy()); e.destroy(); }); this.enemies = [];
-    this.pShots.clear(); this.eShots.clear(); this.pickups.clear();
+    this.pShots.clear(); this.eShots.clear(); this.pickups.clear(); this.resetBeam();
     this.player.setVisible(true).setPosition(W / 2, H - 220).setAlpha(1);
     this.target = { x: W / 2, y: H - 220 }; this.vel = { x: 0, y: 0 };
     this.thrust.start();
@@ -1054,16 +1056,124 @@ class Game extends Phaser.Scene {
   }
   fireMain() {
     const p = this.player, x = p.x, y = p.y - 28, L = this.power;
-    if (this.weapon === 'spread' && !this.focus) {            // focus narrows any weapon into the piercing laser
-      const sets = [[0], [-0.05, 0.05], [-0.14, 0, 0.14], [-0.22, -0.07, 0.07, 0.22], [-0.3, -0.15, 0, 0.15, 0.3]][L - 1];
-      for (const a of sets) this.shot(x + a * 60, y, a, 920, 'bolt', 1, false);
-      Snd.play('shoot');
-    } else {
-      const offs = [[0], [-8, 8], [-12, 0, 12], [-14, 0, 14], [-18, -8, 0, 8, 18]][L - 1];
-      for (const o of offs) this.shot(x + o, y, 0, 1300, 'laser', 0.55, true);
-      if (L >= 4) { this.shot(x - 18, y + 8, -0.12, 1200, 'laser', 0.55, true); this.shot(x + 18, y + 8, 0.12, 1200, 'laser', 0.55, true); }
-      Snd.play('laser');
+    if (this.weapon === 'laser' || this.focus) return;          // the living beam (updateBeam) replaces the gun; focus turns any weapon into it
+    const sets = [[0], [-0.05, 0.05], [-0.14, 0, 0.14], [-0.22, -0.07, 0.07, 0.22], [-0.3, -0.15, 0, 0.15, 0.3]][L - 1];
+    for (const a of sets) this.shot(x + a * 60, y, a, 920, 'bolt', 1, false);
+    Snd.play('shoot');
+  }
+
+  // ---------- living beam (the laser) ----------
+  // One continuous beam from the nose to the top of the screen. Moving: it trails like a hose (sweep form).
+  // Holding still (focus): it snaps straight, narrows and hits harder (lance form). Damage ticks every 0.05 s.
+  resetBeam() {
+    const x = this.player ? this.player.x : W / 2;
+    this.beam = { segs: new Array(9).fill(x), y0: H - 200, len: 0, tick: 0, cut: 0, tracer: 0.2, hits: [], end: -10, w: 6, active: false };
+    this.beamPulse = 0; if (this.beamG) this.beamG.clear();
+  }
+  beamX(y) {                                                       // the beam's x at height y
+    const b = this.beam, N = b.segs.length - 1;
+    const f = Phaser.Math.Clamp((b.y0 - y) / (b.y0 + 10), 0, 1) * N, i = Math.min(N - 1, Math.floor(f));
+    return b.segs[i] + (b.segs[i + 1] - b.segs[i]) * (f - i);
+  }
+  updateBeam(dt) {
+    const b = this.beam, p = this.player, on = !this.dead && (this.weapon === 'laser' || this.focus);
+    b.active = on;
+    if (!on) { b.len = 0; b.segs.fill(p.x); b.hits.length = 0; this.beamG.clear(); return; }
+    const L = this.power, N = b.segs.length - 1;
+    b.y0 = p.y - 30; b.segs[0] = p.x;
+    for (let i = 1; i <= N; i++) {
+      if (this.focus) b.segs[i] += (p.x - b.segs[i]) * Math.min(1, dt * 30);              // lance: snap straight
+      else b.segs[i] += (b.segs[i - 1] - b.segs[i]) * (1 - Math.pow(0.8, dt * 60));       // sweep: each segment chases the one below
     }
+    b.len = Math.min(1, b.len + dt / 0.08);                                               // ignites up the screen in 0.08 s
+    this.beamPulse = Math.max(0, this.beamPulse - dt);
+    const w = b.w = [6, 9, 12, 16, 22][L - 1] * (this.focus ? 0.7 : 1) * (this.beamPulse > 0 ? 2 : 1);
+
+    // the beam stops at the lowest boss armour or boss part in its path; it pierces everything else
+    let end = b.y0 - (b.y0 + 10) * b.len;
+    for (const e of this.enemies) {
+      if (e.dead || !(e.kind === 'boss' || e.state === 'part')) continue;
+      const bottom = e.y + e.ry * 0.85;
+      if (bottom > b.y0 || bottom < end) continue;
+      if (Math.abs(this.beamX(e.y) - e.x) < w / 2 + e.rx * 0.85) end = bottom;
+    }
+    b.end = end;
+
+    // damage ticks
+    b.tick -= dt;
+    if (b.tick <= 0) {
+      b.tick = 0.05;
+      const dmg = [8, 13, 18, 23, 28][L - 1] / 20 * (1 + 0.1 * this.up.rate) * (this.focus ? 1.5 : 1);
+      b.hits.length = 0;
+      for (const e of this.enemies) {
+        if (e.dead || e.y < -10 || e.y - e.ry > b.y0 || e.y + e.ry < end) continue;
+        const bx = this.beamX(Phaser.Math.Clamp(e.y, end, b.y0));
+        if (Math.abs(bx - e.x) < w / 2 + e.rx * 0.9) {
+          const hy = Phaser.Math.Clamp(e.y + e.ry * 0.6, end, b.y0);
+          b.hits.push(bx, hy); this.damage(e, dmg, bx, hy);
+        }
+      }
+    }
+    // from level 3 the core cuts enemy bullets: up to 4 every 0.1 s
+    if (L >= 3) {
+      b.cut -= dt;
+      if (b.cut <= 0) {
+        b.cut = 0.1; let n = 0;
+        this.eShots.each(s => {
+          if (n >= 4 || s.y > b.y0 || s.y < end) return;
+          if (Math.abs(this.beamX(s.y) - s.x) < w / 2 + s.r) { n++; this.hitFx.explode(2, s.x, s.y); this.eShots.kill(s); }
+        });
+      }
+    }
+    // from level 2, homing tracers peel off the wings (in focus they fly straight up the beam instead)
+    if (L >= 2) {
+      b.tracer -= dt;
+      if (b.tracer <= 0) {
+        b.tracer = 0.3;
+        const sides = L >= 5 ? [-1, 1, 0] : L >= 4 ? [-1, 1] : [this.trSide = -(this.trSide || 1)];
+        for (const s of sides) {
+          const t = this.shot(p.x + s * 18, p.y - 6, this.focus ? 0 : s * 0.6, this.focus ? 900 : 700, 'tracer', 1, false);
+          if (t) { t.hw = 3; t.hh = 8; t.home = !this.focus; }
+        }
+      }
+    }
+    this.drawBeam(w, end);
+  }
+  drawBeam(w, end) {
+    const g = this.beamG, b = this.beam, N = b.segs.length - 1, pts = [];
+    g.clear();
+    for (let i = 0; i <= N; i++) {
+      const y = b.y0 - (b.y0 + 10) * i / N;
+      if (y < end) { pts.push({ x: this.beamX(end), y: end }); break; }
+      pts.push({ x: b.segs[i], y });
+    }
+    if (pts.length < 2) return;
+    const ww = w * (1 + Math.sin(this.t * 190) * 0.1), hot = this.focus;
+    const glowC = hot ? 0xb48cff : 0x5ff2ff, coreC = hot ? 0xf1e6ff : 0xc8fbff;
+    g.lineStyle(ww * 2.5, glowC, 0.22).strokePoints(pts);
+    g.lineStyle(ww, coreC, 0.85).strokePoints(pts);
+    g.lineStyle(2, 0xffffff, 1).strokePoints(pts);
+    g.fillStyle(glowC, 0.35).fillCircle(pts[0].x, pts[0].y, ww * 1.4);                  // flare at the nose
+    g.fillStyle(0xffffff, 0.9).fillCircle(pts[0].x, pts[0].y, ww * 0.6);
+    for (let i = 0; i < b.hits.length; i += 2) g.fillStyle(0xffffff, 0.7).fillCircle(b.hits[i], b.hits[i + 1], ww * 0.9 + 3);   // bloom on every enemy it passes through
+    const last = pts[pts.length - 1];
+    if (end > -10) g.fillStyle(0xffffff, 0.8).fillCircle(last.x, last.y, ww * 0.8 + 3);  // splash where armour stops it
+    if (Math.random() < 0.5) { const y = rand(Math.max(end, 0), b.y0); this.hitFx.explode(1, this.beamX(y), y); }
+  }
+  beamHum(on) {                                                     // one held tone in the track's key instead of per-shot sounds
+    const c = Snd.ctx; if (!c) return;
+    if (!this.hum) {
+      const o1 = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+      o1.type = 'sawtooth'; o2.type = 'square'; o2.detune.value = 7; f.type = 'lowpass'; f.Q.value = 4; g.gain.value = 0;
+      o1.connect(f); o2.connect(f); f.connect(g); g.connect(Snd.fx); o1.start(); o2.start();
+      this.hum = { o1, o2, f, g, on: false, note: 0 };
+    }
+    const h = this.hum, t = c.currentTime;
+    if (on !== h.on) { h.on = on; h.g.gain.setTargetAtTime(on ? 0.035 : 0, t, on ? 0.02 : 0.05); }
+    if (!on) return;
+    const n = Mus.scale(0) - 12;
+    if (n !== h.note) { h.note = n; const fr = mtof(n); h.o1.frequency.setTargetAtTime(fr, t, 0.05); h.o2.frequency.setTargetAtTime(fr * 2, t, 0.05); }
+    h.f.frequency.setTargetAtTime(500 + this.power * 350 + (this.focus ? 600 : 0) + Math.sin(this.t * 30) * 80, t, 0.03);
   }
   fireMissiles() {
     const p = this.player, n = this.up.missile >= 2 ? 2 : 1;
@@ -1301,7 +1411,7 @@ class Game extends Phaser.Scene {
       case 'S': case 'L': {
         const w = p.kind === 'S' ? 'spread' : 'laser';
         if (this.weapon === w) this.charge(x, y);
-        else { this.weapon = w; this.popup(x, y, w === 'laser' ? 'PIERCING LASER' : 'SPREAD SHOT', w === 'laser' ? '#5ff2ff' : '#ff8a3d'); }
+        else { this.weapon = w; this.popup(x, y, w === 'laser' ? 'LASER BEAM' : 'SPREAD SHOT', w === 'laser' ? '#5ff2ff' : '#ff8a3d'); }
         break;
       }
       case 'H': this.shield = Math.min(3, this.shield + 1); this.popup(x, y, 'SHIELD', '#8fb0ff'); break;
@@ -1312,7 +1422,7 @@ class Game extends Phaser.Scene {
   charge(x, y) {
     if (this.power >= 5) { this.addScore(1000); this.popup(x, y, 'MAX POWER +1000'); return; }
     this.pcharge++;
-    if (this.pcharge >= this.power) { this.power++; this.pcharge = 0; this.popup(x, y, 'POWER UP  LV ' + this.power); }
+    if (this.pcharge >= this.power) { this.power++; this.pcharge = 0; this.beamPulse = 0.3; this.popup(x, y, 'POWER UP  LV ' + this.power); }
     else this.popup(x, y, `POWER ${this.pcharge}/${this.power}`, '#ffd166', 16);
   }
   playerHit() {
@@ -1342,6 +1452,8 @@ class Game extends Phaser.Scene {
   update(time, delta) {
     const dt = Math.min(0.05, delta / 1000);
     Mus.tick();
+    this.beamHum(this.state === 'play' && !this.paused && !this.dead && this.beam.active);
+    if (this.state !== 'play' && this.beam.active) { this.beam.active = false; this.beamG.clear(); }
     if (this.paused) return;
     this.t += dt;
     // music events run at the moment they are heard
@@ -1394,16 +1506,17 @@ class Game extends Phaser.Scene {
       if (this.fireT <= 0) { this.fireT = (this.weapon === 'laser' || this.focus ? 0.075 : 0.11) * (1 - 0.1 * this.up.rate); this.fireMain(); }
       if (this.up.missile > 0) { this.missT -= dt; if (this.missT <= 0) { this.missT = 1.0 - 0.2 * this.up.missile; this.fireMissiles(); } }
     }
+    this.updateBeam(dt);
 
     // ---- player shots
     this.pShots.each(b => {
-      if (b.kind === 'missile') {
-        const tg = this.nearestEnemy(b.x, b.y);
-        if (tg) { const want = Math.atan2(tg.x - b.x, -(tg.y - b.y)); const d = Phaser.Math.Angle.Wrap(want - b.ang); b.ang += Phaser.Math.Clamp(d, -7 * dt, 7 * dt); }
+      if (b.kind === 'missile' || (b.kind === 'tracer' && b.home)) {
+        const tg = this.nearestEnemy(b.x, b.y), turn = b.kind === 'tracer' ? 6 : 7;     // retargets every frame; with no target it straightens and leaves
+        if (tg) { const want = Math.atan2(tg.x - b.x, -(tg.y - b.y)); const d = Phaser.Math.Angle.Wrap(want - b.ang); b.ang += Phaser.Math.Clamp(d, -turn * dt, turn * dt); }
         else b.ang *= 1 - Math.min(1, dt * 3);
-        const s = Math.min(780, Math.hypot(b.vx, b.vy) + 900 * dt);
+        const s = b.kind === 'tracer' ? 700 : Math.min(780, Math.hypot(b.vx, b.vy) + 900 * dt);
         b.vx = Math.sin(b.ang) * s; b.vy = -Math.cos(b.ang) * s; b.rotation = b.ang;
-        this.trail.explode(1, b.x - b.vx * 0.02, b.y - b.vy * 0.02);
+        if (b.kind === 'missile') this.trail.explode(1, b.x - b.vx * 0.02, b.y - b.vy * 0.02);
       }
       b.x += b.vx * dt; b.y += b.vy * dt;
       if (b.y < -40 || b.y > H + 40 || b.x < -40 || b.x > W + 40) this.pShots.kill(b);
