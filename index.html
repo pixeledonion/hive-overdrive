@@ -73,7 +73,9 @@ const PU = {
 };
 // the three main weapons, in the order the weapon capsule cycles through them
 const WEAPONS = ['spread', 'laser', 'pollen'];
-const WEAPON_CAPSULE = false;
+const WEAPON_CAPSULE = true;
+// the secret ship is earned by beating the level 12 boss; switched on here so it can be tested
+const SECRET_UNLOCKED_FOR_TESTING = true;
 // weapon numbers by power level 1-8 (levels 6-8 only for a ship's own weapon)
 const SPREAD_SETS = [[0], [-0.05, 0.05], [-0.14, 0, 0.14], [-0.22, -0.07, 0.07, 0.22], [-0.3, -0.15, 0, 0.15, 0.3],
   [-0.34, -0.2, -0.07, 0.07, 0.2, 0.34], [-0.4, -0.27, -0.13, 0, 0.13, 0.27, 0.4], [-0.44, -0.33, -0.22, -0.11, 0, 0.11, 0.22, 0.33, 0.44]];
@@ -86,6 +88,7 @@ const SHIPS = [
   { id: 'hornet',    name: 'HORNET',    weapon: 'spread', col: '#ff8a3d', blurb: 'Swept-wing striker built for wide coverage', sub: 'SEEKER PODS',   subDesc: 'Homing missiles hunt targets',              subHud: 'SEEKERS' },
   { id: 'dragonfly', name: 'DRAGONFLY', weapon: 'laser',  col: '#5ff2ff', blurb: 'Long-range lancer that cuts through lines',  sub: 'HOMING LASERS', subDesc: 'Laser darts curve onto targets',            subHud: 'HOMING LASERS' },
   { id: 'bumble',    name: 'BUMBLE',    weapon: 'pollen', col: '#b6ff5f', blurb: 'Heavy bruiser that blows swarms apart',       sub: 'ORBIT DRONES',  subDesc: 'Orbs circle you, fire and block bullets', subHud: 'ORBIT DRONES' },
+  { id: 'nightwasp', name: 'NIGHTWASP', weapon: 'laser', col: '#ff2340', blurb: 'Secret prototype: every weapon at full blast', sub: 'FULL ARSENAL', subDesc: 'Seekers, homing lasers and orbit drones', subHud: 'ARSENAL', secret: true, allMax: true },
 ];
 const WEAPON_INFO = { spread: { name: 'SPREAD SHOT', hud: 'SPREAD', col: '#ff8a3d', pu: 'S' }, laser: { name: 'LASER BEAM', hud: 'LASER', col: '#5ff2ff', pu: 'L' }, pollen: { name: 'POLLEN BURST', hud: 'POLLEN', col: '#b6ff5f', pu: 'O' } };
 
@@ -846,6 +849,22 @@ function makeTextures(s) {
       nozzle(c, 8.5, 56, 5, 5, '182,255,95'); nozzle(c, 42.5, 56, 5, 5, '182,255,95'); nozzle(c, 25.5, 55, 5, 4, '255,209,102');
     },
   };
+  shipArt.nightwasp = c => {            // No. 00: black stealth hull, forward-raked dagger wings, neon-red edges
+    const wing = [[22, 30], [5, 6], [1, 10], [7, 44], [21, 47]], fin = [[24, 46], [13, 57], [17, 60], [25, 53]];
+    [wing, mirror(wing, 56), fin, mirror(fin, 56)].forEach(w => poly(c, w.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.55)'));
+    both(c, wing, '#0b0b10', '#ff2340', 1.3, 9);
+    both(c, [[19, 31], [7, 12], [6, 14], [17, 34]], 'rgba(255,35,64,0.18)');
+    clip(c, wing, () => { ln(c, [[20, 32], [4, 9]], '#ff2340', 1.1); });
+    clip(c, mirror(wing, 56), () => { ln(c, [[36, 32], [52, 9]], '#ff2340', 1.1); });
+    [[[8, 40], [20, 40]], [[6, 28], [19, 36]]].forEach(l => { ln(c, l, 'rgba(120,120,140,0.35)'); ln(c, l.map(([x, y]) => [56 - x, y]), 'rgba(120,120,140,0.35)'); });
+    both(c, fin, '#0b0b10', '#ff2340', 1, 6);
+    const g = c.createLinearGradient(24, 0, 32, 0); g.addColorStop(0, '#050507'); g.addColorStop(0.5, '#34343c'); g.addColorStop(1, '#050507');
+    poly(c, [[28, 1], [31, 10], [32, 40], [30, 58], [26, 58], [24, 40], [25, 10]], g, '#ff2340', 1.2, 10);
+    ln(c, [[28, 26], [28, 54]], 'rgba(255,35,64,0.7)', 0.8);
+    c.save(); c.shadowColor = '#ff2340'; c.shadowBlur = 10; c.fillStyle = '#ff2340'; c.fillRect(26.6, 13, 2.8, 10); c.restore();
+    num(c, '00', 12.5, 38, 4.6, 'rgba(255,35,64,0.85)', -0.55); num(c, '00', 43.5, 38, 4.6, 'rgba(255,35,64,0.85)', 0.55);
+    nozzle(c, 25.5, 56, 5, 5, '255,35,64');
+  };
   for (const id in shipArt) {
     T('ship_' + id, 56, 64, c => shipArt[id](c));
     T('shipCard_' + id, 168, 192, c => { c.save(); c.scale(3, 3); shipArt[id](c); c.restore(); });   // three times the detail for the cards
@@ -1140,15 +1159,22 @@ class Game extends Phaser.Scene {
     this.tweens.add({ targets: img, y: -120, duration: 1000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     k.add(this.add.text(0, 22, sh.name, st(38, sh.col)).setOrigin(0.5));
     k.add(this.add.text(0, 58, sh.blurb, st(15, '#8a83b8')).setOrigin(0.5));
-    [[`Starts with ${wi.name}`, '#ece8ff'], [`${wi.name} powers up to LV 8`, '#ffd166'], ['Other weapons up to LV 5', '#a49dcc'], [`Shop ability: ${sh.sub}`, sh.col]]
-      .forEach(([t, cl], j) => k.add(this.add.text(0, 100 + j * 30, t, st(18, cl)).setOrigin(0.5)));
+    const lines = sh.allMax
+      ? [[`Starts with ${wi.name}`, '#ece8ff'], ['ALL weapons power up to LV 8', '#ffd166'], ['Secret: beat every level to earn it', '#a49dcc'], [`Shop ability: ${sh.sub}`, sh.col]]
+      : [[`Starts with ${wi.name}`, '#ece8ff'], [`${wi.name} powers up to LV 8`, '#ffd166'], ['Other weapons up to LV 5', '#a49dcc'], [`Shop ability: ${sh.sub}`, sh.col]];
+    k.texts = lines.map(([t, cl], j) => { const tx = this.add.text(0, 100 + j * 30, t, st(18, cl)).setOrigin(0.5); k.add(tx); return tx; });
+    if (sh.secret && !this.secretUnlocked()) {                              // locked: a dark silhouette and a hint
+      img.setTintFill(0x1a1a22);
+      k.list.forEach(o => { if (o.type === 'Text' && o.text === sh.name) o.setText('? ? ?'); else if (o.type === 'Text' && o.text === sh.blurb) o.setText('A secret ship'); });
+      k.texts.forEach((tx, j) => tx.setText(['', 'Beat every level to unlock', '', ''][j]).setColor('#a49dcc'));
+    }
     return k;
   }
   // place the cards: the chosen one in front, the others smaller and faded to its left and right
   layoutCards(anim, dir = 0) {
     this.cards.forEach((k, i) => {
-      const rel = ((i - this.shipSel + 1 + SHIPS.length) % SHIPS.length) - 1;
-      const tx = W / 2 + rel * 330, ts = rel ? 0.7 : 1, ta = rel ? 0.2 : 1;
+      const n = SHIPS.length, rel = ((i - this.shipSel + 1 + n) % n) - 1;     // -1 left, 0 in focus, 1 right, 2 hidden behind
+      const tx = W / 2 + (rel === 2 ? 0 : rel * 330), ts = rel === 2 ? 0.5 : rel ? 0.7 : 1, ta = rel === 2 ? 0 : rel ? 0.2 : 1;
       this.tweens.killTweensOf(k);
       if (anim && Math.abs(tx - k.x) > 400) k.x = tx + dir * 200;           // a card wrapping round slides in from the far side
       if (anim) this.tweens.add({ targets: k, x: tx, scale: ts, alpha: ta, duration: 260, ease: 'Cubic.easeOut' });
@@ -1157,7 +1183,7 @@ class Game extends Phaser.Scene {
     this.shipUI.bringToTop(this.cards[this.shipSel]);
     const col = Phaser.Display.Color.HexStringToColor(SHIPS[this.shipSel].col).color;
     this.dots.clear();
-    SHIPS.forEach((s, i) => { this.dots.fillStyle(i === this.shipSel ? col : 0x2a2166, 1); this.dots.fillCircle(W / 2 + (i - 1) * 24, 706, i === this.shipSel ? 7 : 5); });
+    SHIPS.forEach((s, i) => { this.dots.fillStyle(i === this.shipSel ? col : 0x2a2166, 1); this.dots.fillCircle(W / 2 + (i - (SHIPS.length - 1) / 2) * 24, 706, i === this.shipSel ? 7 : 5); });
   }
   selectShip(d) {
     if (this.state !== 'title' || this.titleStep !== 'ship') return;
@@ -1173,6 +1199,7 @@ class Game extends Phaser.Scene {
   chooseShip() {
     if (this.state !== 'title' || this.titleStep !== 'ship') return;
     const sh = SHIPS[this.shipSel];
+    if (sh.secret && !this.secretUnlocked()) { Snd.play('deny'); this.cameras.main.shake(120, 0.004); return; }
     this.stopDemo();
     this.titleStep = 'diff'; this.updateTitleHint(); Snd.play('choose');
     const k = this.cards[this.shipSel]; k.flash.setAlpha(1);
@@ -1197,13 +1224,14 @@ class Game extends Phaser.Scene {
     const g = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD); k.add(g);
     const ship = this.add.image(0, -32, 'ship_' + sh.id); k.add(ship);
     const label = this.add.text(-205, -205, '', st(20, sh.col)).setOrigin(0, 0.5); k.add(label);
-    this.demo = { card: k, ship, g, label, shots: [], weapon: sh.weapon, fireT: 0 };
+    if (sh.secret && !this.secretUnlocked()) { ship.destroy(); g.destroy(); label.destroy(); k.img.setAlpha(1); this.demoIdle = -9999; return; }
+    this.demo = { card: k, ship, g, label, shots: [], weapon: sh.weapon, fireT: 0, steps: sh.allMax ? [['laser', 8], ['spread', 8], ['pollen', 8]] : [[sh.weapon, 1], [sh.weapon, 4], [sh.weapon, 8]] };
     this.demoLevel(0);
   }
   demoLevel(i) {
     const d = this.demo; if (!d) return;
-    d.step = i; d.L = [1, 4, 8][i]; d.stepT = 1.8;
-    d.label.setText(d.L === 8 ? 'LV 8  MAX' : 'LV ' + d.L).setAlpha(0); this.tweens.add({ targets: d.label, alpha: 1, duration: 200 });
+    d.step = i; [d.weapon, d.L] = d.steps[i]; d.stepT = 1.8;
+    d.label.setText((SHIPS[this.shipSel].allMax ? WEAPON_INFO[d.weapon].hud + '  ' : '') + (d.L === 8 ? 'LV 8  MAX' : 'LV ' + d.L)).setAlpha(0); this.tweens.add({ targets: d.label, alpha: 1, duration: 200 });
   }
   updateDemo(dt) {
     if (this.titleStep !== 'ship') return;
@@ -1831,6 +1859,7 @@ class Game extends Phaser.Scene {
     const m = this.mult();
     if (e.kind === 'boss') {
       const bx = e.x, by = e.y; this.boss = null;
+      if (this.level >= 12) { let had = false; try { had = localStorage.getItem('hive-secret') === '1'; localStorage.setItem('hive-secret', '1'); } catch (er) {} if (!had) this.time.delayedCall(1500, () => this.banner('SECRET SHIP', 'NIGHTWASP unlocked', '#ff2340')); }
       if (e.state === 'boss') this.endPhase(e, e.phase);
       (e.parts || []).forEach(q => { if (!q.dead) { q.dead = true; q.setVisible(false); this.explode(q.x, q.y, COLORS[q.kind], 20); } });
       const pts = (5000 + this.wave * 500) * m; this.addScore(pts); this.popup(bx, by, '+' + pts.toLocaleString(), '#ffd166', 30);
@@ -1921,7 +1950,8 @@ class Game extends Phaser.Scene {
     });
   }
   // power-ups fill a charge; each weapon level needs one more than the last (1, 2, 3, 4)
-  capFor(w) { return this.ship && w === this.ship.weapon ? 8 : 5; }
+  secretUnlocked() { if (SECRET_UNLOCKED_FOR_TESTING) return true; try { return localStorage.getItem('hive-secret') === '1'; } catch (e) { return false; } }
+  capFor(w) { return this.ship && (this.ship.allMax || w === this.ship.weapon) ? 8 : 5; }
   charge(x, y) {
     if (this.power >= this.capFor(this.weapon)) { this.addScore(1000); this.popup(x, y, 'MAX POWER +1000'); return; }
     this.pcharge++;
@@ -2009,8 +2039,9 @@ class Game extends Phaser.Scene {
       this.fireT -= dt;
       if (this.fireT <= 0) { this.fireT = (this.weapon === 'pollen' ? (this.focus ? 0.26 : 0.34) : 0.11) * (1 - 0.1 * this.up.rate); this.fireMain(); }
       if (this.up.missile > 0) {
-        if (this.ship.id === 'bumble') this.updateOrbits(dt);
-        else { this.missT -= dt; if (this.missT <= 0) { this.missT = 1.0 - 0.2 * this.up.missile; if (this.ship.id === 'dragonfly') this.fireHomingLasers(); else this.fireMissiles(); } }
+        const id = this.ship.id, all = id === 'nightwasp';                 // the secret ship runs all three abilities
+        if (id === 'bumble' || all) this.updateOrbits(dt);
+        if (id !== 'bumble') { this.missT -= dt; if (this.missT <= 0) { this.missT = 1.0 - 0.2 * this.up.missile; if (id === 'dragonfly' || all) this.fireHomingLasers(); if (id === 'hornet' || all) this.fireMissiles(); } }
       }
     }
     this.updateBeam(dt);
