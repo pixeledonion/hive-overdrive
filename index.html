@@ -1006,7 +1006,8 @@ class Game extends Phaser.Scene {
     this.enemies = []; this.queue = []; this.fx = {};
 
     this.player = this.add.image(W / 2, H - 260, 'ship').setDepth(20);
-    try { if (this.player.preFX) this.player.preFX.addGlow(0x5ff2ff, 2, 0, false, 0.1, 10); } catch (e) {}
+    try { if (this.player.preFX) this.pGlow = this.player.preFX.addGlow(0x5ff2ff, 2, 0, false, 0.1, 10); } catch (e) {}
+    this.ringCol = 0xffd166;
     this.bubble = this.add.image(0, 0, 'bubble').setDepth(21).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     this.thrust = this.add.particles(0, 0, 'spark', {
       speedY: { min: 160, max: 280 }, speedX: { min: -25, max: 25 }, lifespan: { min: 120, max: 260 },
@@ -1316,6 +1317,12 @@ class Game extends Phaser.Scene {
     this.ship = SHIPS[this.shipSel];
     this.player.setTexture('ship_' + this.ship.id).setVisible(true).setPosition(W / 2, H - 220).setAlpha(1);
     this.hud.lives.forEach(im => im.setTexture('shipMini_' + this.ship.id));
+    // the Nightwasp's glow, booster flame, sting rings, shield bubble and focus dot are a reddish light purple
+    const nw = this.ship.id === 'nightwasp', aura = 0xe864ff;
+    if (this.pGlow) this.pGlow.color = nw ? aura : 0x5ff2ff;
+    this.thrust.ops.tint.loadConfig({ tint: nw ? [aura, 0xff5fd2, 0xc070ff] : [0xffffff, 0x5ff2ff, 0x3d7dff] });   // booster flame colours
+    this.ringCol = nw ? aura : 0xffd166;
+    if (nw) { this.bubble.setTint(aura); this.core.setTint(aura); } else { this.bubble.clearTint(); this.core.clearTint(); }
     (this.orbits || []).forEach(o => o.destroy()); this.orbits = [];
     this.target = { x: W / 2, y: H - 220 }; this.vel = { x: 0, y: 0 };
     this.thrust.start();
@@ -2040,8 +2047,8 @@ class Game extends Phaser.Scene {
       p.setAlpha(this.invuln > 0 ? (Math.floor(this.t * 20) % 2 ? 0.35 : 1) : 1);
       this.bubble.setVisible(this.shield > 0).setPosition(p.x, p.y).setAlpha(0.6 + Math.sin(this.t * 6) * 0.25);
       const sr = this.stingRing; sr.clear();
-      sr.lineStyle(2, 0xffd166, 0.1 + Math.sin(this.t * 3) * 0.03).strokeCircle(p.x, p.y, 200);
-      sr.lineStyle(2, 0xffd166, 0.16).strokeCircle(p.x, p.y, 95);
+      sr.lineStyle(2, this.ringCol, 0.1 + Math.sin(this.t * 3) * 0.03).strokeCircle(p.x, p.y, 200);
+      sr.lineStyle(2, this.ringCol, 0.16).strokeCircle(p.x, p.y, 95);
       this.core.setVisible(this.focus).setPosition(p.x, p.y + 2).setScale(0.8 + Math.sin(this.t * 14) * 0.15);
 
       // ---- auto fire
