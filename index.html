@@ -752,35 +752,93 @@ function makeTextures(s) {
   };
   T('ship', 56, 64, c => ship(c, 1));
   T('shipMini', 24, 28, c => ship(c, 0.42));
-  // the three selectable ships (original designs)
+  // The three selectable ships: original racer-style designs (layered hull panels, livery stripes and chevrons,
+  // racing numbers, glass canopy, twin engine nozzles). Drawn in a 56 x 64 space, nose up.
+  const ln = (c, pts, col, w = 0.6) => { c.save(); c.beginPath(); pts.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); c.strokeStyle = col; c.lineWidth = w; c.lineJoin = 'round'; c.stroke(); c.restore(); };
+  const clip = (c, pts, fn) => { c.save(); path(c, pts); c.clip(); fn(); c.restore(); };
+  const both = (c, pts, fill, stroke, lw, blur) => { poly(c, pts, fill, stroke, lw, blur); poly(c, mirror(pts, 56), fill, stroke, lw, blur); };
+  const canopy = (c, x, y, rx, ry, tint) => {
+    c.save(); c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    const g = c.createLinearGradient(x - rx, y - ry, x + rx, y + ry); g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, tint); g.addColorStop(1, '#0b1630');
+    c.fillStyle = g; c.fill(); c.strokeStyle = 'rgba(10,12,24,0.9)'; c.lineWidth = 0.8; c.stroke();
+    c.beginPath(); c.ellipse(x - rx * 0.35, y - ry * 0.35, rx * 0.25, ry * 0.4, -0.3, 0, Math.PI * 2); c.fillStyle = 'rgba(255,255,255,0.7)'; c.fill(); c.restore();
+  };
+  const nozzle = (c, x, y, w, h, glowRgb) => {
+    poly(c, [[x, y], [x + w, y], [x + w - 0.8, y + h], [x + 0.8, y + h]], '#1a1c26', '#5a5f72', 0.7, 0);
+    glow(c, x + w / 2, y + h + 0.5, w * 0.9, glowRgb, 0.9); circle(c, x + w / 2, y + h - 0.5, w * 0.28, '#ffffff');
+  };
+  const num = (c, t, x, y, size, col, rot = 0) => { c.save(); c.translate(x, y); c.rotate(rot); c.font = `bold ${size}px "Trebuchet MS", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = col; c.fillText(t, 0, 0); c.restore(); };
   const shipArt = {
-    hornet: c => {                       // swept arrowhead, amber with dark stripes
-      const body = [[28, 2], [34, 18], [36, 30], [54, 40], [50, 50], [36, 48], [33, 60], [23, 60], [20, 48], [6, 50], [2, 40], [20, 30], [22, 18]];
-      const g = c.createLinearGradient(0, 0, 0, 60); g.addColorStop(0, '#fff2c4'); g.addColorStop(0.55, '#ffb84d'); g.addColorStop(1, '#a8501a');
-      poly(c, body, g, '#ff8a3d', 2, 8);
-      c.save(); path(c, body); c.clip(); c.fillStyle = 'rgba(30,14,4,0.75)'; c.fillRect(0, 34, 56, 4); c.fillRect(0, 42, 56, 4); c.restore();
-      c.save(); c.shadowColor = '#ff8a3d'; c.shadowBlur = 10; c.fillStyle = '#2a1606'; c.beginPath(); c.ellipse(28, 24, 4, 8, 0, 0, Math.PI * 2); c.fill(); c.restore();
-      const tip = [[2, 40], [0, 50], [6, 50]]; poly(c, tip, '#ff5fd2'); poly(c, mirror(tip, 56), '#ff5fd2');
+    hornet: c => {                       // No. 01: swept delta with forward canards; amber, black chevrons, silver spine
+      const hull = [[28, 1], [32, 12], [34, 22], [52, 36], [55, 47], [45, 50], [38, 47], [36, 59], [20, 59], [18, 47], [11, 50], [1, 47], [4, 36], [22, 22], [24, 12]];
+      poly(c, hull.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.45)');                       // drop shadow
+      const g = c.createLinearGradient(0, 0, 0, 60); g.addColorStop(0, '#ffe2a6'); g.addColorStop(0.5, '#ffad3b'); g.addColorStop(1, '#b1521a');
+      poly(c, hull, g, '#ff8a3d', 1.6, 7);
+      clip(c, hull, () => {
+        c.fillStyle = 'rgba(20,10,4,0.9)';                                                    // black chevrons across the wings
+        [[[4, 40], [22, 30], [22, 34], [6, 44]], [[2, 45], [21, 37], [21, 40], [3, 48]]].forEach(ch => { poly(c, ch, 'rgba(20,10,4,0.9)'); poly(c, mirror(ch, 56), 'rgba(20,10,4,0.9)'); });
+      });
+      both(c, [[22, 24], [9, 33], [10, 36], [23, 29]], 'rgba(255,255,255,0.35)');            // light upper wing panels
+      const spine = [[28, 3], [31, 13], [32, 44], [30, 57], [26, 57], [24, 44], [25, 13]];
+      const sg = c.createLinearGradient(24, 0, 32, 0); sg.addColorStop(0, '#9aa3b5'); sg.addColorStop(0.5, '#f4f6fb'); sg.addColorStop(1, '#8a93a6');
+      poly(c, spine, sg, '#2a1606', 0.7, 0);
+      ln(c, [[28, 4], [28, 14]], '#ff5fd2', 1);                                               // magenta nose stripe
+      both(c, [[23, 13], [14, 19], [15, 21], [24, 17]], '#2a1606', '#ff8a3d', 0.6, 0);        // forward canards
+      both(c, [[1, 47], [0, 53], [6, 51], [11, 50]], '#ff5fd2', '#2a1606', 0.5, 0);           // wingtip fins
+      [[[22, 22], [9, 32]], [[24, 30], [24, 46]], [[18, 47], [13, 41]]].forEach(l => { ln(c, l, 'rgba(40,18,4,0.6)'); ln(c, l.map(([x, y]) => [56 - x, y]), 'rgba(40,18,4,0.6)'); });
+      canopy(c, 28, 24, 3.2, 7, '#ffb84d');
+      num(c, '01', 14.5, 42, 5.5, '#ffffff', -0.5); num(c, '01', 41.5, 42, 5.5, '#ffffff', 0.5);
+      nozzle(c, 21.5, 55, 5, 5, '255,140,60'); nozzle(c, 29.5, 55, 5, 5, '255,140,60');
     },
-    dragonfly: c => {                    // long thin body with two pairs of glassy wings
-      const wf = [[30, 20], [55, 12], [55, 20], [30, 27]], wr = [[30, 33], [52, 36], [50, 42], [30, 39]];
-      [wf, wr].forEach(w => { poly(c, w, 'rgba(95,242,255,0.28)', '#5ff2ff', 1.5, 6); poly(c, mirror(w, 56), 'rgba(95,242,255,0.28)', '#5ff2ff', 1.5, 6); });
-      const g = c.createLinearGradient(0, 0, 0, 64); g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, '#bff6ff'); g.addColorStop(1, '#2b7fa8');
-      poly(c, [[28, 0], [32, 12], [31, 56], [28, 63], [25, 56], [24, 12]], g, '#5ff2ff', 1.5, 8);
-      c.save(); c.shadowColor = '#3d7dff'; c.shadowBlur = 10; c.fillStyle = '#3d7dff'; c.beginPath(); c.ellipse(28, 16, 3, 6, 0, 0, Math.PI * 2); c.fill(); c.restore();
+    dragonfly: c => {                    // No. 02: long needle with forward and rear wing pairs; white, cyan and navy, magenta accents
+      const rear = [[30, 34], [53, 39], [54, 45], [46, 46], [31, 44]], front = [[30, 17], [50, 9], [53, 13], [31, 24]];
+      [rear, front].forEach(w => {
+        both(c, w.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.4)');
+        const wg = c.createLinearGradient(30, 0, 54, 0); wg.addColorStop(0, '#1d3a7a'); wg.addColorStop(1, '#5ff2ff');
+        both(c, w, wg, '#bff6ff', 1, 6);
+      });
+      both(c, [[33, 38], [50, 41], [50, 43], [33, 41]], '#ffffff');                           // white wing stripes
+      both(c, [[33, 19], [48, 12], [49, 14], [33, 21]], '#ffffff');
+      both(c, [[53, 39], [55, 37], [56, 45], [54, 45]], '#ff5fd2');                            // magenta wingtip blades
+      const body = [[28, 0], [31, 9], [32, 30], [33, 52], [30, 60], [26, 60], [23, 52], [24, 30], [25, 9]];
+      poly(c, body.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.45)');
+      const g = c.createLinearGradient(23, 0, 33, 0); g.addColorStop(0, '#9fdcef'); g.addColorStop(0.5, '#ffffff'); g.addColorStop(1, '#7fbcd6');
+      poly(c, body, g, '#5ff2ff', 1.2, 7);
+      poly(c, [[26.5, 28], [29.5, 28], [30.5, 52], [25.5, 52]], '#1d3a7a');                    // navy dorsal panel
+      ln(c, [[28, 29], [28, 51]], '#5ff2ff', 0.8);
+      [[[24, 30], [32, 30]], [[24, 44], [32, 44]], [[25, 10], [31, 10]]].forEach(l => ln(c, l, 'rgba(10,30,60,0.55)'));
+      canopy(c, 28, 17, 2.6, 6.5, '#5ff2ff');
+      num(c, '02', 28, 38, 4.6, '#ffffff');
+      nozzle(c, 25.5, 56, 5, 5, '95,242,255');
     },
-    bumble: c => {                       // round, chunky, striped, with stubby wings and a stinger
-      [[9, 30], [47, 30]].forEach(([x, y]) => { c.save(); c.beginPath(); c.ellipse(x, y, 9, 13, x < 28 ? -0.4 : 0.4, 0, Math.PI * 2); c.fillStyle = 'rgba(182,255,95,0.25)'; c.fill(); c.strokeStyle = '#b6ff5f'; c.lineWidth = 1.5; c.shadowColor = '#b6ff5f'; c.shadowBlur = 6; c.stroke(); c.restore(); });
-      poly(c, [[28, 4], [34, 20], [22, 20]], '#eaffc8', '#b6ff5f', 1.5, 6);
-      const g = c.createRadialGradient(24, 30, 2, 28, 36, 18); g.addColorStop(0, '#f4ffd8'); g.addColorStop(0.6, '#b6ff5f'); g.addColorStop(1, '#3f6e14');
-      circle(c, 28, 36, 17, g, '#b6ff5f', 2, 8);
-      c.save(); c.beginPath(); c.arc(28, 36, 17, 0, Math.PI * 2); c.clip(); c.fillStyle = 'rgba(16,26,6,0.7)'; c.fillRect(0, 38, 56, 4); c.fillRect(0, 46, 56, 4); c.restore();
-      c.save(); c.shadowColor = '#ffffff'; c.shadowBlur = 8; c.fillStyle = '#ffffff'; c.beginPath(); c.ellipse(28, 28, 4, 5, 0, 0, Math.PI * 2); c.fill(); c.restore();
-      poly(c, [[24, 52], [32, 52], [28, 61]], '#ffd166');
+    bumble: c => {                       // No. 03: wide heavy racer, twin side pods on a broad wing; lime, charcoal and yellow
+      const wing = [[16, 24], [40, 24], [50, 40], [46, 46], [10, 46], [6, 40]];
+      poly(c, wing.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.45)');
+      poly(c, wing, '#2b3320', '#b6ff5f', 1.2, 6);
+      both(c, [[10, 40], [20, 32], [21, 35], [12, 43]], 'rgba(182,255,95,0.55)');            // lime wing chevrons
+      const pod = [[9, 18], [14, 16], [16, 22], [16, 54], [12, 58], [7, 54], [6, 26]];
+      [pod, mirror(pod, 56)].forEach(pd => {
+        poly(c, pd.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.45)');
+        const pg = c.createLinearGradient(6, 0, 16, 0); pg.addColorStop(0, '#5f8f1c'); pg.addColorStop(0.5, '#d8ff8a'); pg.addColorStop(1, '#5f8f1c');
+        poly(c, pd, pg, '#b6ff5f', 1.2, 6);
+        clip(c, pd, () => { c.fillStyle = 'rgba(18,24,8,0.85)'; [30, 37, 44].forEach(y => c.fillRect(0, y, 56, 3)); });   // bee stripes
+      });
+      const body = [[28, 4], [34, 14], [36, 30], [34, 52], [28, 58], [22, 52], [20, 30], [22, 14]];
+      poly(c, body.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.45)');
+      const g = c.createLinearGradient(20, 0, 36, 0); g.addColorStop(0, '#8c9a6a'); g.addColorStop(0.5, '#f2ffd6'); g.addColorStop(1, '#7f8d5c');
+      poly(c, body, g, '#b6ff5f', 1.4, 7);
+      poly(c, [[28, 5], [31, 12], [25, 12]], '#ffd166');                                       // yellow nose tip
+      both(c, [[22, 34], [27, 34], [27, 50], [24, 50]], '#2b3320');                            // charcoal side panels
+      ln(c, [[28, 32], [28, 54]], '#ffd166', 1.1);
+      [[[20, 30], [36, 30]], [[22, 14], [34, 14]]].forEach(l => ln(c, l, 'rgba(30,40,10,0.6)'));
+      canopy(c, 28, 22, 4.2, 6.5, '#b6ff5f');
+      num(c, '03', 28, 42, 5, '#ffffff');
+      nozzle(c, 8.5, 56, 5, 5, '182,255,95'); nozzle(c, 42.5, 56, 5, 5, '182,255,95'); nozzle(c, 25.5, 55, 5, 4, '255,209,102');
     },
   };
   for (const id in shipArt) {
     T('ship_' + id, 56, 64, c => shipArt[id](c));
+    T('shipCard_' + id, 168, 192, c => { c.save(); c.scale(3, 3); shipArt[id](c); c.restore(); });   // three times the detail for the cards
     T('shipMini_' + id, 24, 28, c => { c.save(); c.scale(0.42, 0.42); shipArt[id](c); c.restore(); });
   }
 
@@ -944,7 +1002,6 @@ class Game extends Phaser.Scene {
     this.input.keyboard.on('keydown', ev => {
       const k = ev.key.toLowerCase();
       if (this.state === 'title' && (k === 'arrowleft' || k === 'arrowright')) { this.selectShip(k === 'arrowright' ? 1 : -1); return; }
-      if (this.state === 'title' && (k === 'arrowup' || k === 'arrowdown')) { this.pickLevel(k === 'arrowup' ? 1 : -1); return; }
       if (this.state === 'title' && (k === 'e' || k === '1')) { this.launch('easy'); return; }
       if (this.state === 'title' && (k === 'n' || k === '2' || k === ' ' || k === 'enter')) { this.launch('normal'); return; }
       if (k === 'n' && this.state === 'play' && !this.paused) { this.levelEnd(); return; }
@@ -969,7 +1026,7 @@ class Game extends Phaser.Scene {
     });
     this.input.on('pointerup', p => {
       this.drag = null; this.focus = false; this.stillT = 0;
-      if (this.state === 'title' && this.swipe) { const dx = p.x - this.swipe.x; if (Math.abs(dx) > 50 && Math.abs(this.swipe.y - 420) < 170) this.selectShip(dx < 0 ? 1 : -1); }
+      if (this.state === 'title' && this.swipe) { const dx = p.x - this.swipe.x; if (Math.abs(dx) > 50 && Math.abs(this.swipe.y - 460) < 230) this.selectShip(dx < 0 ? 1 : -1); }
       this.swipe = null;
     });
     this.game.events.on('hidden', () => { if (this.state === 'play' && !this.paused) this.togglePause(); });
@@ -1005,52 +1062,48 @@ class Game extends Phaser.Scene {
       { x: W - 100, y: 82, r: 26, fn: () => this.toggleMute(), when: () => this.state !== 'title' },
       { x: W - 46, y: 82, r: 26, fn: () => this.togglePause(), when: () => this.state === 'play' },
       { x: W - 62, y: H - 54, r: 46, fn: () => this.bomb(), when: () => this.state === 'play' && !this.paused },
-      { x: W / 2 - 112, y: 640, r: 85, fn: () => this.launch('easy'), when: () => this.state === 'title' },
-      { x: W / 2 + 112, y: 640, r: 85, fn: () => this.launch('normal'), when: () => this.state === 'title' },
-      { x: W / 2 - 205, y: 420, r: 45, fn: () => this.selectShip(-1), when: () => this.state === 'title' },
-      { x: W / 2 + 205, y: 420, r: 45, fn: () => this.selectShip(1), when: () => this.state === 'title' },
-      { x: W / 2 - 130, y: 725, r: 36, fn: () => this.pickLevel(-1), when: () => this.state === 'title' },
-      { x: W / 2 + 130, y: 725, r: 36, fn: () => this.pickLevel(1), when: () => this.state === 'title' },
+      { x: W / 2 - 112, y: 780, r: 85, fn: () => this.launch('easy'), when: () => this.state === 'title' },
+      { x: W / 2 + 112, y: 780, r: 85, fn: () => this.launch('normal'), when: () => this.state === 'title' },
+      { x: 26, y: 460, r: 40, fn: () => this.selectShip(-1), when: () => this.state === 'title' },
+      { x: W - 26, y: 460, r: 40, fn: () => this.selectShip(1), when: () => this.state === 'title' },
       { x: W / 2, y: H / 2 + 120, r: 70, fn: () => { this.togglePause(); this.levelEnd(); }, when: () => this.state === 'play' && this.paused },
     ];
   }
   buildTitle() {
     const c = this.titleUI = this.add.container(0, 0).setDepth(110);
-    c.add(this.add.text(W / 2, 138, 'HIVE', st(72, '#ff5fd2')).setOrigin(0.5));
-    c.add(this.add.text(W / 2, 202, 'OVERDRIVE', st(46, '#ffd166')).setOrigin(0.5));
-    c.add(this.add.text(W / 2, 250, this.touch ? 'Swipe to choose your ship' : 'Left and right arrow keys choose your ship', st(15, '#8a83b8')).setOrigin(0.5));
-    // ship select: three cards to swipe (or arrow) through
-    this.cardC = this.add.container(W / 2, 420); c.add(this.cardC);
-    c.add(this.add.text(W / 2 - 205, 420, '◀', st(30, '#8a83b8')).setOrigin(0.5));
-    c.add(this.add.text(W / 2 + 205, 420, '▶', st(30, '#8a83b8')).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 104, 'HIVE', st(66, '#ff5fd2')).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 162, 'OVERDRIVE', st(42, '#ffd166')).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 206, this.touch ? 'Swipe to choose your ship' : 'Left and right arrow keys choose your ship', st(15, '#8a83b8')).setOrigin(0.5));
+    // ship select: three big cards to swipe (or arrow) through
+    this.cardC = this.add.container(W / 2, 460); c.add(this.cardC);
+    c.add(this.add.text(26, 460, '◀', st(30, '#8a83b8')).setOrigin(0.5));
+    c.add(this.add.text(W - 26, 460, '▶', st(30, '#8a83b8')).setOrigin(0.5));
     this.dots = this.add.graphics(); c.add(this.dots);
     this.buildCard();
-    this.lvlText = this.add.text(W / 2, 725, '', st(22, '#ffd166')).setOrigin(0.5); c.add(this.lvlText);
-    this.lvlInfo = this.add.text(W / 2, 757, '', st(14, '#8a83b8')).setOrigin(0.5); c.add(this.lvlInfo);
-    this.pickLevel(0);
     [['EASY', 'easy', -112, 0x5ff2ff, '#5ff2ff'], ['NORMAL', 'normal', 112, 0xffd166, '#ffd166']].forEach(([label, d, dx, col, css]) => {
-      const r = this.add.rectangle(W / 2 + dx, 640, 200, 70, 0x120d33, 0.95).setStrokeStyle(3, col); c.add(r);
-      c.add(this.add.text(W / 2 + dx, 632, label, st(26, css)).setOrigin(0.5));
-      c.add(this.add.text(W / 2 + dx, 660, d === 'easy' ? 'fewer hits to kill' : 'tougher swarms', st(12, '#8a83b8')).setOrigin(0.5));
+      const r = this.add.rectangle(W / 2 + dx, 780, 200, 70, 0x120d33, 0.95).setStrokeStyle(3, col); c.add(r);
+      c.add(this.add.text(W / 2 + dx, 772, label, st(26, css)).setOrigin(0.5));
+      c.add(this.add.text(W / 2 + dx, 800, d === 'easy' ? 'fewer hits to kill' : 'tougher swarms', st(12, '#8a83b8')).setOrigin(0.5));
       this.tweens.add({ targets: r, alpha: 0.7, duration: 700, yoyo: true, repeat: -1 });
     });
     const help = this.touch
       ? 'Drag anywhere to fly. Your guns fire on their own.\nHold your finger still to focus. Pink button: nova bomb.'
-      : 'Left/Right: ship   Up/Down: level   E: easy   N or Space: normal\nArrows/WASD fly, Shift focus.  B: nova bomb   P: pause   M: sound';
-    c.add(this.add.text(W / 2, 862, help, { ...st(15, '#8a83b8'), align: 'center', lineSpacing: 6 }).setOrigin(0.5));
+      : 'Left/Right: ship   E: easy   N or Space: normal\nArrows/WASD fly, Shift focus.  B: nova bomb   P: pause   M: sound';
+    c.add(this.add.text(W / 2, 880, help, { ...st(15, '#8a83b8'), align: 'center', lineSpacing: 6 }).setOrigin(0.5));
   }
   buildCard() {
     const sh = SHIPS[this.shipSel], col = Phaser.Display.Color.HexStringToColor(sh.col).color, k = this.cardC, wi = WEAPON_INFO[sh.weapon];
     k.removeAll(true);
-    k.add(this.add.rectangle(0, 0, 340, 270, 0x120d33, 0.92).setStrokeStyle(2, col));
-    const img = this.add.image(0, -80, 'ship_' + sh.id).setScale(1.5); k.add(img);
-    this.tweens.add({ targets: img, y: -88, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    k.add(this.add.text(0, -14, sh.name, st(28, sh.col)).setOrigin(0.5));
-    k.add(this.add.text(0, 14, sh.blurb, st(13, '#8a83b8')).setOrigin(0.5));
+    k.add(this.add.rectangle(0, 0, 450, 450, 0x120d33, 0.92).setStrokeStyle(2, col));
+    const halo = this.add.image(0, -110, 'spark').setScale(9).setTint(col).setAlpha(0.18).setBlendMode(Phaser.BlendModes.ADD); k.add(halo);
+    const img = this.add.image(0, -110, 'shipCard_' + sh.id); k.add(img);
+    this.tweens.add({ targets: img, y: -120, duration: 1000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    k.add(this.add.text(0, 22, sh.name, st(38, sh.col)).setOrigin(0.5));
+    k.add(this.add.text(0, 58, sh.blurb, st(15, '#8a83b8')).setOrigin(0.5));
     [[`Starts with ${wi.name}`, '#ece8ff'], [`${wi.name} powers up to LV 8`, '#ffd166'], ['Other weapons up to LV 5', '#a49dcc'], [`Shop ability: ${sh.sub}`, sh.col]]
-      .forEach(([t, cl], i) => k.add(this.add.text(0, 44 + i * 22, t, st(14, cl)).setOrigin(0.5)));
+      .forEach(([t, cl], i) => k.add(this.add.text(0, 100 + i * 30, t, st(18, cl)).setOrigin(0.5)));
     this.dots.clear();
-    SHIPS.forEach((s, i) => { this.dots.fillStyle(i === this.shipSel ? col : 0x2a2166, 1); this.dots.fillCircle(W / 2 + (i - 1) * 22, 574, i === this.shipSel ? 6 : 5); });
+    SHIPS.forEach((s, i) => { this.dots.fillStyle(i === this.shipSel ? col : 0x2a2166, 1); this.dots.fillCircle(W / 2 + (i - 1) * 24, 706, i === this.shipSel ? 7 : 5); });
   }
   selectShip(d) {
     if (this.state !== 'title') return;
@@ -1111,12 +1164,7 @@ class Game extends Phaser.Scene {
     this.thrust.start();
     this.startLevel();
   }
-  pickLevel(d) {
-    this.lvlSel = Phaser.Math.Clamp(this.lvlSel + d, 1, 12);
-    const sg = makeSong(this.lvlSel);
-    this.lvlText.setText(`◀   START AT LEVEL ${this.lvlSel}   ▶`);
-    this.lvlInfo.setText(`"${sg.name}"  ${sg.style}  ${sg.bpm} BPM, boss ${sg.next.bpm} BPM`);
-  }
+
   // Each level is one track: about 6 minutes, with intro, build, drops and breakdowns
   startLevel() {
     const song = makeSong(this.level);
