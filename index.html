@@ -73,6 +73,7 @@ const PU = {
 };
 // the three main weapons, in the order the weapon capsule cycles through them
 const WEAPONS = ['spread', 'laser', 'pollen'];
+const WEAPON_CAPSULE = false;   // test: weapon capsules switched off, so each ship keeps its own weapon
 // the three ships: each starts with its own weapon, can power that weapon to level 8 (others stop at 5),
 // and has its own shop ability
 const SHIPS = [
@@ -276,6 +277,8 @@ const Snd = {
     switch (name) {
       case 'shoot': if (this.gap(name, 0.06)) this.hit('ch' + K, t, 0.07, this.fx, 1.5); break;
       case 'laser': if (this.gap(name, 0.06)) this.tone(2400, 1700, 0.05, 'sawtooth', 0.008, t); break;
+      case 'swipe': this.noise(0.22, 0.06, 900, 7000, t, 'bandpass'); this.tone(Mus.song ? mtof(Mus.scale(7)) : 660, null, 0.12, 'triangle', 0.05, t + 0.06); this.tone(Mus.song ? mtof(Mus.scale(11)) : 990, null, 0.16, 'triangle', 0.04, t + 0.11); break;
+      case 'choose': [0, 2, 4, 7].forEach((d, i) => this.tone(Mus.song ? mtof(Mus.scale(7 + d)) : 523 * Math.pow(2, d / 7), null, 0.14, 'square', 0.035, t + i * 0.06)); this.noise(0.3, 0.05, 2000, 9000, t, 'bandpass'); break;
       case 'pollenFire': if (this.gap(name, 0.06)) this.tone(260, 620, 0.09, 'sine', 0.05, t); break;
       case 'pollenPop': if (this.gap(name, 0.035)) { this.noise(0.12, 0.07, 5000, 700, t, 'bandpass'); this.tone(mtof(Mus.note(1)), null, 0.14, 'triangle', 0.05, t); } break;
       case 'missile': if (this.gap(name, 0.08)) { this.hit('clave', t, 0.1, this.fx, 0.7); this.noise(0.16, 0.04, 3000, 700, t); } break;
@@ -1001,9 +1004,17 @@ class Game extends Phaser.Scene {
     this.keys = this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,ENTER,SHIFT');
     this.input.keyboard.on('keydown', ev => {
       const k = ev.key.toLowerCase();
-      if (this.state === 'title' && (k === 'arrowleft' || k === 'arrowright')) { this.selectShip(k === 'arrowright' ? 1 : -1); return; }
-      if (this.state === 'title' && (k === 'e' || k === '1')) { this.launch('easy'); return; }
-      if (this.state === 'title' && (k === 'n' || k === '2' || k === ' ' || k === 'enter')) { this.launch('normal'); return; }
+      if (this.state === 'title' && this.titleStep === 'ship') {
+        if (k === 'arrowleft' || k === 'arrowright') this.selectShip(k === 'arrowright' ? 1 : -1);
+        else if (k === ' ' || k === 'enter') this.chooseShip();
+        return;
+      }
+      if (this.state === 'title' && this.titleStep === 'diff') {
+        if (k === 'e' || k === '1' || k === ' ' || k === 'enter') this.launch('easy');
+        else if (k === 'h' || k === '2') this.launch('normal');
+        else if (k === 'escape' || k === 'backspace') this.backToShips();
+        return;
+      }
       if (k === 'n' && this.state === 'play' && !this.paused) { this.levelEnd(); return; }
       if (k === 'p' || k === 'escape') this.togglePause();
       else if (k === 'm') this.toggleMute();
@@ -1026,7 +1037,14 @@ class Game extends Phaser.Scene {
     });
     this.input.on('pointerup', p => {
       this.drag = null; this.focus = false; this.stillT = 0;
-      if (this.state === 'title' && this.swipe) { const dx = p.x - this.swipe.x; if (Math.abs(dx) > 50 && Math.abs(this.swipe.y - 460) < 230) this.selectShip(dx < 0 ? 1 : -1); }
+      if (this.state === 'title' && this.titleStep === 'ship' && this.swipe) {
+        const dx = p.x - this.swipe.x, onCards = Math.abs(this.swipe.y - 460) < 230;
+        if (Math.abs(dx) > 50 && onCards) this.selectShip(dx < 0 ? 1 : -1);
+        else if (Math.abs(dx) < 14 && onCards) {
+          if (Math.abs(p.x - W / 2) < 225) this.chooseShip();                 // tap the card in focus to choose it
+          else this.selectShip(p.x > W / 2 ? 1 : -1);                          // tap a side card to bring it forward
+        }
+      }
       this.swipe = null;
     });
     this.game.events.on('hidden', () => { if (this.state === 'play' && !this.paused) this.togglePause(); });
@@ -1062,58 +1080,104 @@ class Game extends Phaser.Scene {
       { x: W - 100, y: 82, r: 26, fn: () => this.toggleMute(), when: () => this.state !== 'title' },
       { x: W - 46, y: 82, r: 26, fn: () => this.togglePause(), when: () => this.state === 'play' },
       { x: W - 62, y: H - 54, r: 46, fn: () => this.bomb(), when: () => this.state === 'play' && !this.paused },
-      { x: W / 2 - 112, y: 780, r: 85, fn: () => this.launch('easy'), when: () => this.state === 'title' },
-      { x: W / 2 + 112, y: 780, r: 85, fn: () => this.launch('normal'), when: () => this.state === 'title' },
-      { x: 26, y: 460, r: 40, fn: () => this.selectShip(-1), when: () => this.state === 'title' },
-      { x: W - 26, y: 460, r: 40, fn: () => this.selectShip(1), when: () => this.state === 'title' },
+      { x: W / 2, y: 560, r: 60, fn: () => this.launch('easy'), when: () => this.state === 'title' && this.titleStep === 'diff' },
+      { x: W / 2 - 120, y: 560, r: 50, fn: () => this.launch('easy'), when: () => this.state === 'title' && this.titleStep === 'diff' },
+      { x: W / 2 + 120, y: 560, r: 50, fn: () => this.launch('easy'), when: () => this.state === 'title' && this.titleStep === 'diff' },
+      { x: W / 2, y: 670, r: 60, fn: () => this.launch('normal'), when: () => this.state === 'title' && this.titleStep === 'diff' },
+      { x: W / 2 - 120, y: 670, r: 50, fn: () => this.launch('normal'), when: () => this.state === 'title' && this.titleStep === 'diff' },
+      { x: W / 2 + 120, y: 670, r: 50, fn: () => this.launch('normal'), when: () => this.state === 'title' && this.titleStep === 'diff' },
+      { x: W / 2, y: 770, r: 45, fn: () => this.backToShips(), when: () => this.state === 'title' && this.titleStep === 'diff' },
       { x: W / 2, y: H / 2 + 120, r: 70, fn: () => { this.togglePause(); this.levelEnd(); }, when: () => this.state === 'play' && this.paused },
     ];
   }
+  // Title: a carousel of ship cards (the others sit faded to the left and right), tap the card in focus to pick
+  // that ship, then choose Easy (default) or Hard on a second view.
   buildTitle() {
     const c = this.titleUI = this.add.container(0, 0).setDepth(110);
     c.add(this.add.text(W / 2, 104, 'HIVE', st(66, '#ff5fd2')).setOrigin(0.5));
     c.add(this.add.text(W / 2, 162, 'OVERDRIVE', st(42, '#ffd166')).setOrigin(0.5));
-    c.add(this.add.text(W / 2, 206, this.touch ? 'Swipe to choose your ship' : 'Left and right arrow keys choose your ship', st(15, '#8a83b8')).setOrigin(0.5));
-    // ship select: three big cards to swipe (or arrow) through
-    this.cardC = this.add.container(W / 2, 460); c.add(this.cardC);
-    c.add(this.add.text(26, 460, '◀', st(30, '#8a83b8')).setOrigin(0.5));
-    c.add(this.add.text(W - 26, 460, '▶', st(30, '#8a83b8')).setOrigin(0.5));
-    this.dots = this.add.graphics(); c.add(this.dots);
-    this.buildCard();
-    [['EASY', 'easy', -112, 0x5ff2ff, '#5ff2ff'], ['NORMAL', 'normal', 112, 0xffd166, '#ffd166']].forEach(([label, d, dx, col, css]) => {
-      const r = this.add.rectangle(W / 2 + dx, 780, 200, 70, 0x120d33, 0.95).setStrokeStyle(3, col); c.add(r);
-      c.add(this.add.text(W / 2 + dx, 772, label, st(26, css)).setOrigin(0.5));
-      c.add(this.add.text(W / 2 + dx, 800, d === 'easy' ? 'fewer hits to kill' : 'tougher swarms', st(12, '#8a83b8')).setOrigin(0.5));
-      this.tweens.add({ targets: r, alpha: 0.7, duration: 700, yoyo: true, repeat: -1 });
+    this.titleHint = this.add.text(W / 2, 206, '', st(15, '#8a83b8')).setOrigin(0.5); c.add(this.titleHint);
+    this.shipUI = this.add.container(0, 0); c.add(this.shipUI);
+    this.cards = SHIPS.map((sh, i) => this.buildCard(i));
+    this.dots = this.add.graphics(); this.shipUI.add(this.dots);
+    this.layoutCards(false);
+    // difficulty view (hidden until a ship is picked)
+    const d = this.diffUI = this.add.container(0, 0).setVisible(false); c.add(d);
+    this.diffShip = this.add.image(W / 2, 330, 'shipCard_hornet'); d.add(this.diffShip);
+    this.diffName = this.add.text(W / 2, 450, '', st(34)).setOrigin(0.5); d.add(this.diffName);
+    [['EASY', 'Default, fewer hits to kill', 560, 0x5ff2ff, '#5ff2ff'], ['HARD', 'Tougher swarms', 670, 0xff4d6d, '#ff4d6d']].forEach(([label, sub, y, col, css]) => {
+      const r = this.add.rectangle(W / 2, y, 380, 88, 0x120d33, 0.95).setStrokeStyle(3, col); d.add(r);
+      d.add(this.add.text(W / 2, y - 12, label, st(32, css)).setOrigin(0.5));
+      d.add(this.add.text(W / 2, y + 22, sub, st(14, '#8a83b8')).setOrigin(0.5));
+      if (label === 'EASY') this.tweens.add({ targets: r, alpha: 0.75, duration: 700, yoyo: true, repeat: -1 });
     });
+    d.add(this.add.text(W / 2, 770, '‹  CHANGE SHIP', st(18, '#a49dcc')).setOrigin(0.5));
     const help = this.touch
       ? 'Drag anywhere to fly. Your guns fire on their own.\nHold your finger still to focus. Pink button: nova bomb.'
-      : 'Left/Right: ship   E: easy   N or Space: normal\nArrows/WASD fly, Shift focus.  B: nova bomb   P: pause   M: sound';
+      : 'Arrows/WASD fly, Shift focus.  B: nova bomb   P: pause   M: sound';
     c.add(this.add.text(W / 2, 880, help, { ...st(15, '#8a83b8'), align: 'center', lineSpacing: 6 }).setOrigin(0.5));
+    this.titleStep = 'ship'; this.updateTitleHint();
   }
-  buildCard() {
-    const sh = SHIPS[this.shipSel], col = Phaser.Display.Color.HexStringToColor(sh.col).color, k = this.cardC, wi = WEAPON_INFO[sh.weapon];
-    k.removeAll(true);
-    k.add(this.add.rectangle(0, 0, 450, 450, 0x120d33, 0.92).setStrokeStyle(2, col));
-    const halo = this.add.image(0, -110, 'spark').setScale(9).setTint(col).setAlpha(0.18).setBlendMode(Phaser.BlendModes.ADD); k.add(halo);
+  updateTitleHint() {
+    this.titleHint.setText(this.titleStep === 'ship'
+      ? (this.touch ? 'Swipe to browse, tap a ship to choose it' : 'Left/Right to browse, Enter to choose')
+      : (this.touch ? 'Choose your difficulty' : 'Enter or E: easy   H: hard   Esc: back'));
+  }
+  buildCard(i) {
+    const sh = SHIPS[i], col = Phaser.Display.Color.HexStringToColor(sh.col).color, wi = WEAPON_INFO[sh.weapon];
+    const k = this.add.container(W / 2, 460); this.shipUI.add(k);
+    k.add(this.add.rectangle(0, 0, 450, 450, 0x120d33, 0.94).setStrokeStyle(2, col));
+    k.flash = this.add.rectangle(0, 0, 450, 450, col, 0).setStrokeStyle(6, col, 1).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0); k.add(k.flash);
+    k.add(this.add.image(0, -110, 'spark').setScale(9).setTint(col).setAlpha(0.18).setBlendMode(Phaser.BlendModes.ADD));
     const img = this.add.image(0, -110, 'shipCard_' + sh.id); k.add(img);
     this.tweens.add({ targets: img, y: -120, duration: 1000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     k.add(this.add.text(0, 22, sh.name, st(38, sh.col)).setOrigin(0.5));
     k.add(this.add.text(0, 58, sh.blurb, st(15, '#8a83b8')).setOrigin(0.5));
     [[`Starts with ${wi.name}`, '#ece8ff'], [`${wi.name} powers up to LV 8`, '#ffd166'], ['Other weapons up to LV 5', '#a49dcc'], [`Shop ability: ${sh.sub}`, sh.col]]
-      .forEach(([t, cl], i) => k.add(this.add.text(0, 100 + i * 30, t, st(18, cl)).setOrigin(0.5)));
+      .forEach(([t, cl], j) => k.add(this.add.text(0, 100 + j * 30, t, st(18, cl)).setOrigin(0.5)));
+    return k;
+  }
+  // place the cards: the chosen one in front, the others smaller and faded to its left and right
+  layoutCards(anim, dir = 0) {
+    this.cards.forEach((k, i) => {
+      const rel = ((i - this.shipSel + 1 + SHIPS.length) % SHIPS.length) - 1;
+      const tx = W / 2 + rel * 330, ts = rel ? 0.7 : 1, ta = rel ? 0.2 : 1;
+      this.tweens.killTweensOf(k);
+      if (anim && Math.abs(tx - k.x) > 400) k.x = tx + dir * 200;           // a card wrapping round slides in from the far side
+      if (anim) this.tweens.add({ targets: k, x: tx, scale: ts, alpha: ta, duration: 260, ease: 'Cubic.easeOut' });
+      else k.setPosition(tx, 460).setScale(ts).setAlpha(ta);
+    });
+    this.shipUI.bringToTop(this.cards[this.shipSel]);
+    const col = Phaser.Display.Color.HexStringToColor(SHIPS[this.shipSel].col).color;
     this.dots.clear();
     SHIPS.forEach((s, i) => { this.dots.fillStyle(i === this.shipSel ? col : 0x2a2166, 1); this.dots.fillCircle(W / 2 + (i - 1) * 24, 706, i === this.shipSel ? 7 : 5); });
   }
   selectShip(d) {
-    if (this.state !== 'title') return;
+    if (this.state !== 'title' || this.titleStep !== 'ship') return;
     this.shipSel = (this.shipSel + d + SHIPS.length) % SHIPS.length; this.ship = SHIPS[this.shipSel];
     try { localStorage.setItem('hive-ship', this.shipSel); } catch (e) {}
-    const k = this.cardC; this.tweens.killTweensOf(k);
-    this.tweens.add({ targets: k, x: W / 2 - d * 70, alpha: 0, duration: 110, ease: 'Cubic.easeIn', onComplete: () => {
-      this.buildCard(); k.x = W / 2 + d * 70;
-      this.tweens.add({ targets: k, x: W / 2, alpha: 1, duration: 170, ease: 'Cubic.easeOut' });
+    this.layoutCards(true, d);
+    const k = this.cards[this.shipSel];                                      // highlight the card now in focus
+    k.flash.setAlpha(0.9); this.tweens.add({ targets: k.flash, alpha: 0, duration: 500, delay: 120, ease: 'Quad.easeOut' });
+    this.tweens.add({ targets: k, scale: { from: 0.92, to: 1 }, duration: 320, ease: 'Back.easeOut' });
+    Snd.play('swipe');
+  }
+  chooseShip() {
+    if (this.state !== 'title' || this.titleStep !== 'ship') return;
+    const sh = SHIPS[this.shipSel];
+    this.titleStep = 'diff'; this.updateTitleHint(); Snd.play('choose');
+    const k = this.cards[this.shipSel]; k.flash.setAlpha(1);
+    this.tweens.add({ targets: k, scale: 1.06, duration: 120, yoyo: true, onComplete: () => {
+      this.shipUI.setVisible(false);
+      this.diffShip.setTexture('shipCard_' + sh.id).setScale(0.8); this.diffName.setText(sh.name + ' READY').setColor(sh.col);
+      this.diffUI.setVisible(true).setAlpha(0); this.tweens.add({ targets: this.diffUI, alpha: 1, duration: 200 });
     } });
+  }
+  backToShips() {
+    if (this.titleStep !== 'diff') return;
+    this.titleStep = 'ship'; this.updateTitleHint();
+    this.diffUI.setVisible(false); this.shipUI.setVisible(true); this.layoutCards(false);
+    this.cards.forEach(k => k.flash.setAlpha(0));
   }
   buildOverlays() {
     this.pauseUI = this.add.container(0, 0).setDepth(190).setVisible(false);
@@ -1740,7 +1804,7 @@ class Game extends Phaser.Scene {
     if (e.host) this.partBroken(e);
     const r = Math.random(), boost = big ? 4 : 1;
     if (r < 0.045 * boost) this.drop(e.x, e.y, 'P');
-    else if (r < 0.065 * boost) this.drop(e.x, e.y, 'W');
+    else if (r < 0.065 * boost) { if (WEAPON_CAPSULE) this.drop(e.x, e.y, 'W'); }
     else if (r < 0.08 * boost) this.drop(e.x, e.y, 'H');
     else if (r < 0.092 * boost) this.drop(e.x, e.y, 'B');
     if (e.kind === 'splitter') { this.spawnMini(e.x - 12, e.y, -1); this.spawnMini(e.x + 12, e.y, 1); }
