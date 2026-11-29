@@ -73,7 +73,13 @@ const PU = {
 };
 // the three main weapons, in the order the weapon capsule cycles through them
 const WEAPONS = ['spread', 'laser', 'pollen'];
-const WEAPON_CAPSULE = false;   // test: weapon capsules switched off, so each ship keeps its own weapon
+const WEAPON_CAPSULE = false;
+// weapon numbers by power level 1-8 (levels 6-8 only for a ship's own weapon)
+const SPREAD_SETS = [[0], [-0.05, 0.05], [-0.14, 0, 0.14], [-0.22, -0.07, 0.07, 0.22], [-0.3, -0.15, 0, 0.15, 0.3],
+  [-0.34, -0.2, -0.07, 0.07, 0.2, 0.34], [-0.4, -0.27, -0.13, 0, 0.13, 0.27, 0.4], [-0.44, -0.33, -0.22, -0.11, 0, 0.11, 0.22, 0.33, 0.44]];
+const BEAM_W = [6, 9, 12, 16, 22, 26, 30, 34];
+const POLLEN_SCALE = [0.45, 0.6, 0.75, 0.95, 1.2, 1.35, 1.5, 1.7];
+const POLLEN_SHARDS = [6, 8, 10, 13, 16, 19, 22, 26];   // test: weapon capsules switched off, so each ship keeps its own weapon
 // the three ships: each starts with its own weapon, can power that weapon to level 8 (others stop at 5),
 // and has its own shop ability
 const SHIPS = [
@@ -277,7 +283,7 @@ const Snd = {
     switch (name) {
       case 'shoot': if (this.gap(name, 0.06)) this.hit('ch' + K, t, 0.07, this.fx, 1.5); break;
       case 'laser': if (this.gap(name, 0.06)) this.tone(2400, 1700, 0.05, 'sawtooth', 0.008, t); break;
-      case 'swipe': this.noise(0.22, 0.06, 900, 7000, t, 'bandpass'); this.tone(Mus.song ? mtof(Mus.scale(7)) : 660, null, 0.12, 'triangle', 0.05, t + 0.06); this.tone(Mus.song ? mtof(Mus.scale(11)) : 990, null, 0.16, 'triangle', 0.04, t + 0.11); break;
+      case 'swipe': this.noise(0.24, 0.14, 700, 8000, t, 'bandpass'); this.tone(Mus.song ? mtof(Mus.scale(7)) : 660, null, 0.14, 'triangle', 0.09, t + 0.06); this.tone(Mus.song ? mtof(Mus.scale(11)) : 990, null, 0.2, 'triangle', 0.08, t + 0.12); this.tone(220, 110, 0.18, 'sine', 0.12, t); break;
       case 'choose': [0, 2, 4, 7].forEach((d, i) => this.tone(Mus.song ? mtof(Mus.scale(7 + d)) : 523 * Math.pow(2, d / 7), null, 0.14, 'square', 0.035, t + i * 0.06)); this.noise(0.3, 0.05, 2000, 9000, t, 'bandpass'); break;
       case 'pollenFire': if (this.gap(name, 0.06)) this.tone(260, 620, 0.09, 'sine', 0.05, t); break;
       case 'pollenPop': if (this.gap(name, 0.035)) { this.noise(0.12, 0.07, 5000, 700, t, 'bandpass'); this.tone(mtof(Mus.note(1)), null, 0.14, 'triangle', 0.05, t); } break;
@@ -681,6 +687,7 @@ const Mus = {
   },
 };
 addEventListener('pointerdown', () => Snd.init(), { capture: true });
+['pointerup', 'touchend', 'click'].forEach(ev => addEventListener(ev, () => Snd.init(), { capture: true }));   // iPhones unlock web audio on these
 addEventListener('keydown', () => Snd.init(), { capture: true });
 setInterval(() => Mus.tick(), 25);
 
@@ -1129,7 +1136,7 @@ class Game extends Phaser.Scene {
     k.add(this.add.rectangle(0, 0, 450, 450, 0x120d33, 0.94).setStrokeStyle(2, col));
     k.flash = this.add.rectangle(0, 0, 450, 450, col, 0).setStrokeStyle(6, col, 1).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0); k.add(k.flash);
     k.add(this.add.image(0, -110, 'spark').setScale(9).setTint(col).setAlpha(0.18).setBlendMode(Phaser.BlendModes.ADD));
-    const img = this.add.image(0, -110, 'shipCard_' + sh.id); k.add(img);
+    const img = k.img = this.add.image(0, -110, 'shipCard_' + sh.id); k.add(img);
     this.tweens.add({ targets: img, y: -120, duration: 1000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     k.add(this.add.text(0, 22, sh.name, st(38, sh.col)).setOrigin(0.5));
     k.add(this.add.text(0, 58, sh.blurb, st(15, '#8a83b8')).setOrigin(0.5));
@@ -1154,6 +1161,7 @@ class Game extends Phaser.Scene {
   }
   selectShip(d) {
     if (this.state !== 'title' || this.titleStep !== 'ship') return;
+    this.stopDemo();
     this.shipSel = (this.shipSel + d + SHIPS.length) % SHIPS.length; this.ship = SHIPS[this.shipSel];
     try { localStorage.setItem('hive-ship', this.shipSel); } catch (e) {}
     this.layoutCards(true, d);
@@ -1165,6 +1173,7 @@ class Game extends Phaser.Scene {
   chooseShip() {
     if (this.state !== 'title' || this.titleStep !== 'ship') return;
     const sh = SHIPS[this.shipSel];
+    this.stopDemo();
     this.titleStep = 'diff'; this.updateTitleHint(); Snd.play('choose');
     const k = this.cards[this.shipSel]; k.flash.setAlpha(1);
     this.tweens.add({ targets: k, scale: 1.06, duration: 120, yoyo: true, onComplete: () => {
@@ -1172,6 +1181,56 @@ class Game extends Phaser.Scene {
       this.diffShip.setTexture('shipCard_' + sh.id).setScale(0.8); this.diffName.setText(sh.name + ' READY').setColor(sh.col);
       this.diffUI.setVisible(true).setAlpha(0); this.tweens.add({ targets: this.diffUI, alpha: 1, duration: 200 });
     } });
+  }
+  // Weapon demo on the card in focus: after 2 s idle, the ship appears at game size and fires its main weapon
+  // at level 1, then 4, then 8, looping until the player swipes or chooses.
+  stopDemo() {
+    this.demoIdle = 0;
+    const d = this.demo; if (!d) return;
+    d.shots.forEach(o => o.destroy()); [d.g, d.ship, d.label].forEach(o => o.destroy());
+    this.tweens.add({ targets: d.card.img, alpha: 1, duration: 200 });
+    this.demo = null;
+  }
+  startDemo() {
+    const k = this.cards[this.shipSel], sh = SHIPS[this.shipSel];
+    this.tweens.add({ targets: k.img, alpha: 0.1, duration: 300 });
+    const g = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD); k.add(g);
+    const ship = this.add.image(0, -32, 'ship_' + sh.id); k.add(ship);
+    const label = this.add.text(-205, -205, '', st(20, sh.col)).setOrigin(0, 0.5); k.add(label);
+    this.demo = { card: k, ship, g, label, shots: [], weapon: sh.weapon, fireT: 0 };
+    this.demoLevel(0);
+  }
+  demoLevel(i) {
+    const d = this.demo; if (!d) return;
+    d.step = i; d.L = [1, 4, 8][i]; d.stepT = 1.8;
+    d.label.setText(d.L === 8 ? 'LV 8  MAX' : 'LV ' + d.L).setAlpha(0); this.tweens.add({ targets: d.label, alpha: 1, duration: 200 });
+  }
+  updateDemo(dt) {
+    if (this.titleStep !== 'ship') return;
+    if (!this.demo) { this.demoIdle = (this.demoIdle || 0) + dt; if (this.demoIdle > 2) this.startDemo(); return; }
+    const d = this.demo, L = d.L, k = d.card;
+    d.stepT -= dt; if (d.stepT <= 0) this.demoLevel((d.step + 1) % 3);
+    const add = (key, x, y, vx, vy, extra) => { const o = this.add.image(x, y, key).setBlendMode(Phaser.BlendModes.ADD); Object.assign(o, { vx, vy }, extra); k.add(o); d.shots.push(o); return o; };
+    const cur = d.shots; d.shots = [];
+    for (const o of cur) {
+      o.x += o.vx * dt; o.y += o.vy * dt;
+      if (o.orb && o.y < -185) {                                            // the pollen orb bursts into spread bullets
+        for (let i = 0; i < o.n; i++) { const a = i * Math.PI * 2 / o.n; add('bolt', o.x, o.y, Math.sin(a) * 600, -Math.cos(a) * 600, { rotation: a }); }
+        o.destroy(); continue;
+      }
+      if (o.y < -222 || o.y > -8 || Math.abs(o.x) > 215) { o.destroy(); continue; }
+      d.shots.push(o);
+    }
+    d.fireT -= dt;
+    if (d.weapon === 'spread' && d.fireT <= 0) { d.fireT = 0.11; for (const a of SPREAD_SETS[L - 1]) add('bolt', a * 60, -62, Math.sin(a) * 920, -Math.cos(a) * 920, { rotation: a }); }
+    if (d.weapon === 'pollen' && d.fireT <= 0) { d.fireT = 0.34; add('pollen', 0, -62, 0, -520, { orb: true, n: POLLEN_SHARDS[L - 1] }).setScale(POLLEN_SCALE[L - 1]); }
+    d.g.clear();
+    if (d.weapon === 'laser') {
+      const w = BEAM_W[L - 1] * (1 + Math.sin(this.t * 190) * 0.1), y0 = -64, y1 = -222;
+      const beam = (x, ww) => { d.g.lineStyle(ww * 2.5, 0x5ff2ff, 0.22).lineBetween(x, y0, x, y1); d.g.lineStyle(ww, 0xc8fbff, 0.85).lineBetween(x, y0, x, y1); d.g.lineStyle(2, 0xffffff, 1).lineBetween(x, y0, x, y1); };
+      beam(0, w); if (L >= 8) { beam(-30, 5); beam(30, 5); }
+      d.g.fillStyle(0x5ff2ff, 0.35).fillCircle(0, y0, w * 1.4); d.g.fillStyle(0xffffff, 0.9).fillCircle(0, y0, w * 0.6);
+    }
   }
   backToShips() {
     if (this.titleStep !== 'diff') return;
@@ -1198,7 +1257,7 @@ class Game extends Phaser.Scene {
     for (const b of this.buttons) if ((!b.when || b.when()) && Phaser.Math.Distance.Between(p.x, p.y, b.x, b.y) < b.r) { b.fn(); return true; }
     return false;
   }
-  launch(d) { this.diff = d; this.newGame(); }
+  launch(d) { this.stopDemo(); this.diff = d; this.newGame(); }
   primaryAction() {
     if (this.state === 'title') return;                                  // choose Easy or Normal on the title screen
     else if (this.state === 'over' && this.time.now - this.overAt > 900) this.newGame();
@@ -1400,8 +1459,7 @@ class Game extends Phaser.Scene {
     const p = this.player, x = p.x, y = p.y - 28, L = this.power;
     if (this.weapon === 'laser') return;                         // the living beam (updateBeam) replaces the gun
     if (this.weapon === 'pollen') return this.firePollen();
-    const sets = [[0], [-0.05, 0.05], [-0.14, 0, 0.14], [-0.22, -0.07, 0.07, 0.22], [-0.3, -0.15, 0, 0.15, 0.3],
-      [-0.34, -0.2, -0.07, 0.07, 0.2, 0.34], [-0.4, -0.27, -0.13, 0, 0.13, 0.27, 0.4], [-0.44, -0.33, -0.22, -0.11, 0, 0.11, 0.22, 0.33, 0.44]][L - 1];
+    const sets = SPREAD_SETS[L - 1];
     for (const a of sets) {
       const b = this.focus ? this.shot(x + a * 40, y, a * 0.12, 1000, 'bolt', 1, false)   // spread focus: the fan folds into a tight cone
                            : this.shot(x + a * 60, y, a, 920, 'bolt', 1, false);
@@ -1417,8 +1475,8 @@ class Game extends Phaser.Scene {
     const p = this.player, L = this.power;
     const b = this.shot(p.x, p.y - 26, 0, this.focus ? 700 : 520, 'pollen', 1 + L, false);
     if (b) {
-      const sc = [0.45, 0.6, 0.75, 0.95, 1.2, 1.35, 1.5, 1.7][L - 1];   // the orb grows with each power level
-      b.setScale(sc); b.hw = b.hh = 18 * sc; b.shards = [6, 8, 10, 13, 16, 19, 22, 26][L - 1]; b.big = this.focus; b.burstPierce = L >= 8 ? 1 : 0;
+      const sc = POLLEN_SCALE[L - 1];                                  // the orb grows with each power level
+      b.setScale(sc); b.hw = b.hh = 18 * sc; b.shards = POLLEN_SHARDS[L - 1]; b.big = this.focus; b.burstPierce = L >= 8 ? 1 : 0;
     }
     Snd.play('pollenFire');
   }
@@ -1471,7 +1529,7 @@ class Game extends Phaser.Scene {
     }
     b.len = Math.min(1, b.len + dt / 0.08);                                               // ignites up the screen in 0.08 s
     this.beamPulse = Math.max(0, this.beamPulse - dt);
-    const w = b.w = [6, 9, 12, 16, 22, 26, 30, 34][L - 1] * (this.focus ? 0.7 : 1) * (this.beamPulse > 0 ? 2 : 1);
+    const w = b.w = BEAM_W[L - 1] * (this.focus ? 0.7 : 1) * (this.beamPulse > 0 ? 2 : 1);
 
     // the beam stops at the lowest boss armour or boss part in its path; it pierces everything else
     const reach = b.y0 - (b.y0 + 10) * b.len, end = this.beamEnd(y => this.beamX(y), w, reach);
@@ -1910,6 +1968,7 @@ class Game extends Phaser.Scene {
     const par = (this.player.x - W / 2) * 0.04; this.bgNear.tilePositionX = par; this.neb.tilePositionX = par * 0.4;
 
     if (this.state === 'title') {
+      this.updateDemo(dt);
       this.player.setVisible(false); this.player.x = W / 2 + Math.sin(this.t * 0.9) * 60; this.player.y = H - 250 + Math.sin(this.t * 1.7) * 8;
       this.player.rotation = Math.cos(this.t * 0.9) * -0.15;
       return;
