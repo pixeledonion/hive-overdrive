@@ -73,6 +73,13 @@ const PU = {
 };
 // the three main weapons, in the order the weapon capsule cycles through them
 const WEAPONS = ['spread', 'laser', 'pollen'];
+// the three ships: each starts with its own weapon, can power that weapon to level 8 (others stop at 5),
+// and has its own shop ability
+const SHIPS = [
+  { id: 'hornet',    name: 'HORNET',    weapon: 'spread', col: '#ff8a3d', blurb: 'Swept-wing striker built for wide coverage', sub: 'SEEKER PODS',   subDesc: 'Homing missiles hunt targets',              subHud: 'SEEKERS' },
+  { id: 'dragonfly', name: 'DRAGONFLY', weapon: 'laser',  col: '#5ff2ff', blurb: 'Long-range lancer that cuts through lines',  sub: 'HOMING LASERS', subDesc: 'Laser darts curve onto targets',            subHud: 'HOMING LASERS' },
+  { id: 'bumble',    name: 'BUMBLE',    weapon: 'pollen', col: '#b6ff5f', blurb: 'Heavy bruiser that blows swarms apart',       sub: 'ORBIT DRONES',  subDesc: 'Orbs circle you, fire and block bullets', subHud: 'ORBIT DRONES' },
+];
 const WEAPON_INFO = { spread: { name: 'SPREAD SHOT', hud: 'SPREAD', col: '#ff8a3d', pu: 'S' }, laser: { name: 'LASER BEAM', hud: 'LASER', col: '#5ff2ff', pu: 'L' }, pollen: { name: 'POLLEN BURST', hud: 'POLLEN', col: '#b6ff5f', pu: 'O' } };
 
 // ================= SOUND: 80s/90s drum machine + analog-style synths, all made in code =================
@@ -745,6 +752,37 @@ function makeTextures(s) {
   };
   T('ship', 56, 64, c => ship(c, 1));
   T('shipMini', 24, 28, c => ship(c, 0.42));
+  // the three selectable ships (original designs)
+  const shipArt = {
+    hornet: c => {                       // swept arrowhead, amber with dark stripes
+      const body = [[28, 2], [34, 18], [36, 30], [54, 40], [50, 50], [36, 48], [33, 60], [23, 60], [20, 48], [6, 50], [2, 40], [20, 30], [22, 18]];
+      const g = c.createLinearGradient(0, 0, 0, 60); g.addColorStop(0, '#fff2c4'); g.addColorStop(0.55, '#ffb84d'); g.addColorStop(1, '#a8501a');
+      poly(c, body, g, '#ff8a3d', 2, 8);
+      c.save(); path(c, body); c.clip(); c.fillStyle = 'rgba(30,14,4,0.75)'; c.fillRect(0, 34, 56, 4); c.fillRect(0, 42, 56, 4); c.restore();
+      c.save(); c.shadowColor = '#ff8a3d'; c.shadowBlur = 10; c.fillStyle = '#2a1606'; c.beginPath(); c.ellipse(28, 24, 4, 8, 0, 0, Math.PI * 2); c.fill(); c.restore();
+      const tip = [[2, 40], [0, 50], [6, 50]]; poly(c, tip, '#ff5fd2'); poly(c, mirror(tip, 56), '#ff5fd2');
+    },
+    dragonfly: c => {                    // long thin body with two pairs of glassy wings
+      const wf = [[30, 20], [55, 12], [55, 20], [30, 27]], wr = [[30, 33], [52, 36], [50, 42], [30, 39]];
+      [wf, wr].forEach(w => { poly(c, w, 'rgba(95,242,255,0.28)', '#5ff2ff', 1.5, 6); poly(c, mirror(w, 56), 'rgba(95,242,255,0.28)', '#5ff2ff', 1.5, 6); });
+      const g = c.createLinearGradient(0, 0, 0, 64); g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, '#bff6ff'); g.addColorStop(1, '#2b7fa8');
+      poly(c, [[28, 0], [32, 12], [31, 56], [28, 63], [25, 56], [24, 12]], g, '#5ff2ff', 1.5, 8);
+      c.save(); c.shadowColor = '#3d7dff'; c.shadowBlur = 10; c.fillStyle = '#3d7dff'; c.beginPath(); c.ellipse(28, 16, 3, 6, 0, 0, Math.PI * 2); c.fill(); c.restore();
+    },
+    bumble: c => {                       // round, chunky, striped, with stubby wings and a stinger
+      [[9, 30], [47, 30]].forEach(([x, y]) => { c.save(); c.beginPath(); c.ellipse(x, y, 9, 13, x < 28 ? -0.4 : 0.4, 0, Math.PI * 2); c.fillStyle = 'rgba(182,255,95,0.25)'; c.fill(); c.strokeStyle = '#b6ff5f'; c.lineWidth = 1.5; c.shadowColor = '#b6ff5f'; c.shadowBlur = 6; c.stroke(); c.restore(); });
+      poly(c, [[28, 4], [34, 20], [22, 20]], '#eaffc8', '#b6ff5f', 1.5, 6);
+      const g = c.createRadialGradient(24, 30, 2, 28, 36, 18); g.addColorStop(0, '#f4ffd8'); g.addColorStop(0.6, '#b6ff5f'); g.addColorStop(1, '#3f6e14');
+      circle(c, 28, 36, 17, g, '#b6ff5f', 2, 8);
+      c.save(); c.beginPath(); c.arc(28, 36, 17, 0, Math.PI * 2); c.clip(); c.fillStyle = 'rgba(16,26,6,0.7)'; c.fillRect(0, 38, 56, 4); c.fillRect(0, 46, 56, 4); c.restore();
+      c.save(); c.shadowColor = '#ffffff'; c.shadowBlur = 8; c.fillStyle = '#ffffff'; c.beginPath(); c.ellipse(28, 28, 4, 5, 0, 0, Math.PI * 2); c.fill(); c.restore();
+      poly(c, [[24, 52], [32, 52], [28, 61]], '#ffd166');
+    },
+  };
+  for (const id in shipArt) {
+    T('ship_' + id, 56, 64, c => shipArt[id](c));
+    T('shipMini_' + id, 24, 28, c => { c.save(); c.scale(0.42, 0.42); shipArt[id](c); c.restore(); });
+  }
 
   // enemies
   T('drone', 44, 40, c => {
@@ -862,6 +900,8 @@ class Game extends Phaser.Scene {
   create() {
     makeTextures(this);
     this.hi = 0; try { this.hi = +localStorage.getItem('hive-overdrive-hi') || 0; } catch (e) {}
+    this.shipSel = 0; try { this.shipSel = Phaser.Math.Clamp(+localStorage.getItem('hive-ship') || 0, 0, SHIPS.length - 1); } catch (e) {}
+    this.ship = SHIPS[this.shipSel];
     this.t = 0; this.state = 'title'; this.paused = false; this.hitStop = 0;
     this.touch = this.sys.game.device.input.touch;
 
@@ -896,13 +936,15 @@ class Game extends Phaser.Scene {
     window.__scene = this; window.__mus = Mus; window.__snd = Snd;
 
     this.buildHUD(); this.buildTitle(); this.buildOverlays();
+    this.thrust.stop(); this.player.setVisible(false);              // the title shows the ship on its card instead
     this.hudC.setVisible(false);
 
     // input
     this.keys = this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,ENTER,SHIFT');
     this.input.keyboard.on('keydown', ev => {
       const k = ev.key.toLowerCase();
-      if (this.state === 'title' && (k === 'arrowleft' || k === 'arrowright')) { this.pickLevel(k === 'arrowright' ? 1 : -1); return; }
+      if (this.state === 'title' && (k === 'arrowleft' || k === 'arrowright')) { this.selectShip(k === 'arrowright' ? 1 : -1); return; }
+      if (this.state === 'title' && (k === 'arrowup' || k === 'arrowdown')) { this.pickLevel(k === 'arrowup' ? 1 : -1); return; }
       if (this.state === 'title' && (k === 'e' || k === '1')) { this.launch('easy'); return; }
       if (this.state === 'title' && (k === 'n' || k === '2' || k === ' ' || k === 'enter')) { this.launch('normal'); return; }
       if (k === 'n' && this.state === 'play' && !this.paused) { this.levelEnd(); return; }
@@ -912,7 +954,8 @@ class Game extends Phaser.Scene {
       else if (k === ' ' || k === 'enter') { if (this.state === 'shop') this.closeShop(); else this.primaryAction(); }
     });
     this.input.on('pointerdown', p => {
-      if (this.hitButton(p)) return;
+      if (this.state === 'title') this.swipe = { x: p.x, y: p.y };
+      if (this.hitButton(p)) { this.swipe = null; return; }
       if (this.state === 'play' && !this.paused) { this.drag = { x: p.x, y: p.y }; this.stillT = 0; }
       else this.primaryAction();
     });
@@ -924,7 +967,11 @@ class Game extends Phaser.Scene {
       this.target.x += dx * k; this.target.y += dy * k;
       this.drag.x = p.x; this.drag.y = p.y; this.clampTarget();
     });
-    this.input.on('pointerup', () => { this.drag = null; this.focus = false; this.stillT = 0; });
+    this.input.on('pointerup', p => {
+      this.drag = null; this.focus = false; this.stillT = 0;
+      if (this.state === 'title' && this.swipe) { const dx = p.x - this.swipe.x; if (Math.abs(dx) > 50 && Math.abs(this.swipe.y - 420) < 170) this.selectShip(dx < 0 ? 1 : -1); }
+      this.swipe = null;
+    });
     this.game.events.on('hidden', () => { if (this.state === 'play' && !this.paused) this.togglePause(); });
 
     this.target = { x: W / 2, y: H - 260 }; this.vel = { x: 0, y: 0 }; this.tilt = 0;
@@ -958,35 +1005,62 @@ class Game extends Phaser.Scene {
       { x: W - 100, y: 82, r: 26, fn: () => this.toggleMute(), when: () => this.state !== 'title' },
       { x: W - 46, y: 82, r: 26, fn: () => this.togglePause(), when: () => this.state === 'play' },
       { x: W - 62, y: H - 54, r: 46, fn: () => this.bomb(), when: () => this.state === 'play' && !this.paused },
-      { x: W / 2 - 112, y: 560, r: 85, fn: () => this.launch('easy'), when: () => this.state === 'title' },
-      { x: W / 2 + 112, y: 560, r: 85, fn: () => this.launch('normal'), when: () => this.state === 'title' },
-      { x: W / 2 - 130, y: 650, r: 36, fn: () => this.pickLevel(-1), when: () => this.state === 'title' },
-      { x: W / 2 + 130, y: 650, r: 36, fn: () => this.pickLevel(1), when: () => this.state === 'title' },
+      { x: W / 2 - 112, y: 640, r: 85, fn: () => this.launch('easy'), when: () => this.state === 'title' },
+      { x: W / 2 + 112, y: 640, r: 85, fn: () => this.launch('normal'), when: () => this.state === 'title' },
+      { x: W / 2 - 205, y: 420, r: 45, fn: () => this.selectShip(-1), when: () => this.state === 'title' },
+      { x: W / 2 + 205, y: 420, r: 45, fn: () => this.selectShip(1), when: () => this.state === 'title' },
+      { x: W / 2 - 130, y: 725, r: 36, fn: () => this.pickLevel(-1), when: () => this.state === 'title' },
+      { x: W / 2 + 130, y: 725, r: 36, fn: () => this.pickLevel(1), when: () => this.state === 'title' },
       { x: W / 2, y: H / 2 + 120, r: 70, fn: () => { this.togglePause(); this.levelEnd(); }, when: () => this.state === 'play' && this.paused },
     ];
   }
   buildTitle() {
     const c = this.titleUI = this.add.container(0, 0).setDepth(110);
-    c.add(this.add.text(W / 2, 230, 'HIVE', st(84, '#ff5fd2')).setOrigin(0.5));
-    c.add(this.add.text(W / 2, 306, 'OVERDRIVE', st(54, '#ffd166')).setOrigin(0.5));
-    c.add(this.add.text(W / 2, 362, 'Every level has its own track. Upgrade between levels.', st(16, '#8a83b8')).setOrigin(0.5));
-    this.lvlText = this.add.text(W / 2, 650, '', st(22, '#ffd166')).setOrigin(0.5); c.add(this.lvlText);
-    this.lvlInfo = this.add.text(W / 2, 690, '', st(14, '#8a83b8')).setOrigin(0.5); c.add(this.lvlInfo);
+    c.add(this.add.text(W / 2, 138, 'HIVE', st(72, '#ff5fd2')).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 202, 'OVERDRIVE', st(46, '#ffd166')).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 250, this.touch ? 'Swipe to choose your ship' : 'Left and right arrow keys choose your ship', st(15, '#8a83b8')).setOrigin(0.5));
+    // ship select: three cards to swipe (or arrow) through
+    this.cardC = this.add.container(W / 2, 420); c.add(this.cardC);
+    c.add(this.add.text(W / 2 - 205, 420, '◀', st(30, '#8a83b8')).setOrigin(0.5));
+    c.add(this.add.text(W / 2 + 205, 420, '▶', st(30, '#8a83b8')).setOrigin(0.5));
+    this.dots = this.add.graphics(); c.add(this.dots);
+    this.buildCard();
+    this.lvlText = this.add.text(W / 2, 725, '', st(22, '#ffd166')).setOrigin(0.5); c.add(this.lvlText);
+    this.lvlInfo = this.add.text(W / 2, 757, '', st(14, '#8a83b8')).setOrigin(0.5); c.add(this.lvlInfo);
     this.pickLevel(0);
-    ['drone', 'sniper', 'tank', 'kamikaze', 'splitter'].forEach((k, i) => {
-      const im = this.add.image(W / 2 + (i - 2) * 84, 450, k); c.add(im);
-      this.tweens.add({ targets: im, y: 440, duration: 900 + i * 90, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    });
     [['EASY', 'easy', -112, 0x5ff2ff, '#5ff2ff'], ['NORMAL', 'normal', 112, 0xffd166, '#ffd166']].forEach(([label, d, dx, col, css]) => {
-      const r = this.add.rectangle(W / 2 + dx, 560, 200, 70, 0x120d33, 0.95).setStrokeStyle(3, col); c.add(r);
-      c.add(this.add.text(W / 2 + dx, 552, label, st(26, css)).setOrigin(0.5));
-      c.add(this.add.text(W / 2 + dx, 580, d === 'easy' ? 'fewer hits to kill' : 'tougher swarms', st(12, '#8a83b8')).setOrigin(0.5));
+      const r = this.add.rectangle(W / 2 + dx, 640, 200, 70, 0x120d33, 0.95).setStrokeStyle(3, col); c.add(r);
+      c.add(this.add.text(W / 2 + dx, 632, label, st(26, css)).setOrigin(0.5));
+      c.add(this.add.text(W / 2 + dx, 660, d === 'easy' ? 'fewer hits to kill' : 'tougher swarms', st(12, '#8a83b8')).setOrigin(0.5));
       this.tweens.add({ targets: r, alpha: 0.7, duration: 700, yoyo: true, repeat: -1 });
     });
     const help = this.touch
       ? 'Drag anywhere to fly. Your guns fire on their own.\nHold your finger still to focus. Pink button: nova bomb.'
-      : 'E: easy   N or Space: normal.  Arrows/WASD fly, Shift focus.\nB: nova bomb   P: pause   M: sound   N in game: skip level (test)';
-    c.add(this.add.text(W / 2, 830, help, { ...st(15, '#8a83b8'), align: 'center', lineSpacing: 6 }).setOrigin(0.5));
+      : 'Left/Right: ship   Up/Down: level   E: easy   N or Space: normal\nArrows/WASD fly, Shift focus.  B: nova bomb   P: pause   M: sound';
+    c.add(this.add.text(W / 2, 862, help, { ...st(15, '#8a83b8'), align: 'center', lineSpacing: 6 }).setOrigin(0.5));
+  }
+  buildCard() {
+    const sh = SHIPS[this.shipSel], col = Phaser.Display.Color.HexStringToColor(sh.col).color, k = this.cardC, wi = WEAPON_INFO[sh.weapon];
+    k.removeAll(true);
+    k.add(this.add.rectangle(0, 0, 340, 270, 0x120d33, 0.92).setStrokeStyle(2, col));
+    const img = this.add.image(0, -80, 'ship_' + sh.id).setScale(1.5); k.add(img);
+    this.tweens.add({ targets: img, y: -88, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    k.add(this.add.text(0, -14, sh.name, st(28, sh.col)).setOrigin(0.5));
+    k.add(this.add.text(0, 14, sh.blurb, st(13, '#8a83b8')).setOrigin(0.5));
+    [[`Starts with ${wi.name}`, '#ece8ff'], [`${wi.name} powers up to LV 8`, '#ffd166'], ['Other weapons up to LV 5', '#a49dcc'], [`Shop ability: ${sh.sub}`, sh.col]]
+      .forEach(([t, cl], i) => k.add(this.add.text(0, 44 + i * 22, t, st(14, cl)).setOrigin(0.5)));
+    this.dots.clear();
+    SHIPS.forEach((s, i) => { this.dots.fillStyle(i === this.shipSel ? col : 0x2a2166, 1); this.dots.fillCircle(W / 2 + (i - 1) * 22, 574, i === this.shipSel ? 6 : 5); });
+  }
+  selectShip(d) {
+    if (this.state !== 'title') return;
+    this.shipSel = (this.shipSel + d + SHIPS.length) % SHIPS.length; this.ship = SHIPS[this.shipSel];
+    try { localStorage.setItem('hive-ship', this.shipSel); } catch (e) {}
+    const k = this.cardC; this.tweens.killTweensOf(k);
+    this.tweens.add({ targets: k, x: W / 2 - d * 70, alpha: 0, duration: 110, ease: 'Cubic.easeIn', onComplete: () => {
+      this.buildCard(); k.x = W / 2 + d * 70;
+      this.tweens.add({ targets: k, x: W / 2, alpha: 1, duration: 170, ease: 'Cubic.easeOut' });
+    } });
   }
   buildOverlays() {
     this.pauseUI = this.add.container(0, 0).setDepth(190).setVisible(false);
@@ -1024,12 +1098,15 @@ class Game extends Phaser.Scene {
   // ---------- flow ----------
   newGame() {
     this.titleUI.setVisible(false); this.overUI.setVisible(false); this.hudC.setVisible(true);
-    Object.assign(this, { state: 'play', score: 0, lives: 3, shield: 0, bombs: 2, power: 1, pcharge: 0, weapon: 'spread', credits: 0,
+    Object.assign(this, { state: 'play', score: 0, lives: 3, shield: 0, bombs: 2, power: 1, pcharge: 0, weapon: SHIPS[this.shipSel].weapon, credits: 0,
       combo: 0, comboT: 0, level: this.lvlSel, wave: 1 + (this.lvlSel - 1) * 3, invuln: 1, dead: false, paused: false, boss: null, fireT: 0, missT: 0.5, diveT: 3, waveRunning: false });
     this.up = { rate: 0, missile: 0, magnet: 0 };
     this.enemies.forEach(e => { (e.extras || []).forEach(x => x.destroy()); e.destroy(); }); this.enemies = [];
     this.pShots.clear(); this.eShots.clear(); this.pickups.clear(); this.resetBeam();
-    this.player.setVisible(true).setPosition(W / 2, H - 220).setAlpha(1);
+    this.ship = SHIPS[this.shipSel];
+    this.player.setTexture('ship_' + this.ship.id).setVisible(true).setPosition(W / 2, H - 220).setAlpha(1);
+    this.hud.lives.forEach(im => im.setTexture('shipMini_' + this.ship.id));
+    (this.orbits || []).forEach(o => o.destroy()); this.orbits = [];
     this.target = { x: W / 2, y: H - 220 }; this.vel = { x: 0, y: 0 };
     this.thrust.start();
     this.startLevel();
@@ -1120,7 +1197,7 @@ class Game extends Phaser.Scene {
     const u = this.up;
     return [
       { name: 'OVERCLOCK', desc: 'Main gun fires faster', lvl: u.rate, max: 4, cost: [60, 120, 200, 320][u.rate], buy: () => u.rate++ },
-      { name: 'SEEKER PODS', desc: 'Homing missiles hunt targets', lvl: u.missile, max: 3, cost: [90, 180, 300][u.missile], buy: () => u.missile++ },
+      { name: this.ship.sub, desc: this.ship.subDesc, lvl: u.missile, max: 3, cost: [90, 180, 300][u.missile], buy: () => u.missile++ },
       { name: 'GEM MAGNET', desc: 'Pull gems in from farther away', lvl: u.magnet, max: 3, cost: [40, 90, 160][u.magnet], buy: () => u.magnet++ },
       { name: 'SHIELD CELL', desc: 'Absorbs one hit. Hold up to 3', lvl: this.shield, max: 3, cost: 70, buy: () => this.shield++ },
       { name: 'NOVA BOMB', desc: 'Clears the screen. Hold up to 5', lvl: this.bombs, max: 5, cost: 60, buy: () => this.bombs++ },
@@ -1204,17 +1281,20 @@ class Game extends Phaser.Scene {
   shot(x, y, a, sp, key, dmg, pierce) {
     const b = this.pShots.get(); if (!b) return null;
     b.setTexture(key).setPosition(x, y).setRotation(a);
-    Object.assign(b, { vx: Math.sin(a) * sp, vy: -Math.cos(a) * sp, dmg, pierce, kind: key, hits: pierce ? new Set() : null, hw: key === 'laser' ? 3 : 5, hh: key === 'laser' ? 15 : 11, ang: a, life: undefined, big: false, shards: 0 });
+    Object.assign(b, { vx: Math.sin(a) * sp, vy: -Math.cos(a) * sp, dmg, pierce, kind: key, hits: pierce ? new Set() : null, hw: key === 'laser' ? 3 : 5, hh: key === 'laser' ? 15 : 11, ang: a, life: undefined, big: false, shards: 0, pierceLeft: 0, burstPierce: 0 });
     return b;
   }
   fireMain() {
     const p = this.player, x = p.x, y = p.y - 28, L = this.power;
     if (this.weapon === 'laser') return;                         // the living beam (updateBeam) replaces the gun
     if (this.weapon === 'pollen') return this.firePollen();
-    const sets = [[0], [-0.05, 0.05], [-0.14, 0, 0.14], [-0.22, -0.07, 0.07, 0.22], [-0.3, -0.15, 0, 0.15, 0.3]][L - 1];
-    if (this.focus) {                                            // spread focus: the fan folds into a tight cone of bolts
-      for (const a of sets) this.shot(x + a * 40, y, a * 0.12, 1000, 'bolt', 1, false);
-    } else for (const a of sets) this.shot(x + a * 60, y, a, 920, 'bolt', 1, false);
+    const sets = [[0], [-0.05, 0.05], [-0.14, 0, 0.14], [-0.22, -0.07, 0.07, 0.22], [-0.3, -0.15, 0, 0.15, 0.3],
+      [-0.34, -0.2, -0.07, 0.07, 0.2, 0.34], [-0.4, -0.27, -0.13, 0, 0.13, 0.27, 0.4], [-0.44, -0.33, -0.22, -0.11, 0, 0.11, 0.22, 0.33, 0.44]][L - 1];
+    for (const a of sets) {
+      const b = this.focus ? this.shot(x + a * 40, y, a * 0.12, 1000, 'bolt', 1, false)   // spread focus: the fan folds into a tight cone
+                           : this.shot(x + a * 60, y, a, 920, 'bolt', 1, false);
+      if (b && L >= 8) b.pierceLeft = 1;                                                      // level 8: bolts go through one enemy
+    }
     Snd.play('shoot');
   }
 
@@ -1225,8 +1305,8 @@ class Game extends Phaser.Scene {
     const p = this.player, L = this.power;
     const b = this.shot(p.x, p.y - 26, 0, this.focus ? 700 : 520, 'pollen', 1 + L, false);
     if (b) {
-      const sc = [0.45, 0.6, 0.75, 0.95, 1.2][L - 1];                 // the orb grows with each power level
-      b.setScale(sc); b.hw = b.hh = 18 * sc; b.shards = [6, 8, 10, 13, 16][L - 1]; b.big = this.focus;
+      const sc = [0.45, 0.6, 0.75, 0.95, 1.2, 1.35, 1.5, 1.7][L - 1];   // the orb grows with each power level
+      b.setScale(sc); b.hw = b.hh = 18 * sc; b.shards = [6, 8, 10, 13, 16, 19, 22, 26][L - 1]; b.big = this.focus; b.burstPierce = L >= 8 ? 1 : 0;
     }
     Snd.play('pollenFire');
   }
@@ -1238,6 +1318,7 @@ class Game extends Phaser.Scene {
       const a = b.big ? (i / (n - 1) - 0.5) * Math.PI * 0.75 : off + i * Math.PI * 2 / n;
       const s = this.shot(b.x, b.y, a, 760, 'bolt', 1, false);
       if (s && hitEnemy) s.hits = new Set([hitEnemy]);              // the bullets can't hit the enemy the orb just struck
+      if (s) s.pierceLeft = b.burstPierce;
     }
     this.shock(b.x, b.y, 0xb6ff5f, 0.4 + b.scaleX * 0.8); this.emitter(0xb6ff5f).explode(4 + Math.round(b.scaleX * 8), b.x, b.y);
     Snd.play('pollenPop');
@@ -1256,10 +1337,20 @@ class Game extends Phaser.Scene {
     const f = Phaser.Math.Clamp((b.y0 - y) / (b.y0 + 10), 0, 1) * N, i = Math.min(N - 1, Math.floor(f));
     return b.segs[i] + (b.segs[i + 1] - b.segs[i]) * (f - i);
   }
+  beamEnd(xf, w, reach) {                                          // where a beam stops: the lowest boss armour or part in its path
+    let end = reach;
+    for (const e of this.enemies) {
+      if (e.dead || !(e.kind === 'boss' || e.state === 'part')) continue;
+      const bottom = e.y + e.ry * 0.85;
+      if (bottom > this.beam.y0 || bottom < end) continue;
+      if (Math.abs(xf(e.y) - e.x) < w / 2 + e.rx * 0.85) end = bottom;
+    }
+    return end;
+  }
   updateBeam(dt) {
     const b = this.beam, p = this.player, on = !this.dead && this.weapon === 'laser';
     b.active = on;
-    if (!on) { b.len = 0; b.segs.fill(p.x); b.hits.length = 0; this.beamG.clear(); return; }
+    if (!on) { b.len = 0; b.segs.fill(p.x); b.hits.length = 0; b.side = []; this.beamG.clear(); return; }
     const L = this.power, N = b.segs.length - 1;
     b.y0 = p.y - 30; b.segs[0] = p.x;
     for (let i = 1; i <= N; i++) {
@@ -1268,23 +1359,18 @@ class Game extends Phaser.Scene {
     }
     b.len = Math.min(1, b.len + dt / 0.08);                                               // ignites up the screen in 0.08 s
     this.beamPulse = Math.max(0, this.beamPulse - dt);
-    const w = b.w = [6, 9, 12, 16, 22][L - 1] * (this.focus ? 0.7 : 1) * (this.beamPulse > 0 ? 2 : 1);
+    const w = b.w = [6, 9, 12, 16, 22, 26, 30, 34][L - 1] * (this.focus ? 0.7 : 1) * (this.beamPulse > 0 ? 2 : 1);
 
     // the beam stops at the lowest boss armour or boss part in its path; it pierces everything else
-    let end = b.y0 - (b.y0 + 10) * b.len;
-    for (const e of this.enemies) {
-      if (e.dead || !(e.kind === 'boss' || e.state === 'part')) continue;
-      const bottom = e.y + e.ry * 0.85;
-      if (bottom > b.y0 || bottom < end) continue;
-      if (Math.abs(this.beamX(e.y) - e.x) < w / 2 + e.rx * 0.85) end = bottom;
-    }
+    const reach = b.y0 - (b.y0 + 10) * b.len, end = this.beamEnd(y => this.beamX(y), w, reach);
     b.end = end;
+    b.side = L >= 8 ? [-30, 30].map(o => ({ x: p.x + o, end: this.beamEnd(() => p.x + o, 7, reach) })) : [];
 
     // damage ticks
     b.tick -= dt;
     if (b.tick <= 0) {
       b.tick = 0.05;
-      const dmg = [8, 13, 18, 23, 28][L - 1] / 20 * (1 + 0.1 * this.up.rate) * (this.focus ? 1.5 : 1);
+      const dmg = [8, 13, 18, 23, 28, 32, 36, 40][L - 1] / 20 * (1 + 0.1 * this.up.rate) * (this.focus ? 1.5 : 1);
       b.hits.length = 0;
       for (const e of this.enemies) {
         if (e.dead || e.y < -10 || e.y - e.ry > b.y0 || e.y + e.ry < end) continue;
@@ -1294,6 +1380,11 @@ class Game extends Phaser.Scene {
           b.hits.push(bx, hy); this.damage(e, dmg, bx, hy);
         }
       }
+      for (const sd of b.side) for (const e of this.enemies) {             // level 8 side beams: thin, straight, 40% damage
+        if (e.dead || e.y < -10 || e.y - e.ry > b.y0 || e.y + e.ry < sd.end) continue;
+        if (Math.abs(sd.x - e.x) < 3.5 + e.rx * 0.9) this.damage(e, dmg * 0.4, sd.x, Phaser.Math.Clamp(e.y + e.ry * 0.6, sd.end, b.y0));
+      }
+      this.pickups.each(q => { if (q.kind === 'W' && q.y < b.y0 && q.y > end && Math.abs(this.beamX(q.y) - q.x) < w / 2 + 22) q.holdT = 0.6; });   // the beam holds a weapon capsule
     }
     // from level 3 the core cuts enemy bullets: up to 2 every 0.15 s, never the boss's
     if (L >= 3) {
@@ -1301,7 +1392,7 @@ class Game extends Phaser.Scene {
       if (b.cut <= 0) {
         b.cut = 0.15; let n = 0;
         this.eShots.each(s => {
-          if (n >= 2 || s.boss || s.y > b.y0 || s.y < end) return;
+          if (n >= (L >= 6 ? 3 : 2) || s.boss || s.y > b.y0 || s.y < end) return;
           if (Math.abs(this.beamX(s.y) - s.x) < w / 2 + s.r) { n++; this.hitFx.explode(2, s.x, s.y); this.eShots.kill(s); }
         });
       }
@@ -1311,7 +1402,7 @@ class Game extends Phaser.Scene {
       b.tracer -= dt;
       if (b.tracer <= 0) {
         b.tracer = 0.3;
-        const sides = L >= 5 ? [-1, 1, 0] : L >= 4 ? [-1, 1] : [this.trSide = -(this.trSide || 1)];
+        const sides = L >= 7 ? [-1, 1, 0, -1.6, 1.6] : L >= 6 ? [-1, 1, -1.6, 1.6] : L >= 5 ? [-1, 1, 0] : L >= 4 ? [-1, 1] : [this.trSide = -(this.trSide || 1)];
         for (const s of sides) {
           const t = this.shot(p.x + s * 18, p.y - 6, this.focus ? 0 : s * 0.6, this.focus ? 900 : 700, 'tracer', 1, false);
           if (t) { t.hw = 3; t.hh = 8; t.home = !this.focus; }
@@ -1339,6 +1430,10 @@ class Game extends Phaser.Scene {
     for (let i = 0; i < b.hits.length; i += 2) g.fillStyle(0xffffff, 0.7).fillCircle(b.hits[i], b.hits[i + 1], ww * 0.9 + 3);   // bloom on every enemy it passes through
     const last = pts[pts.length - 1];
     if (end > -10) g.fillStyle(0xffffff, 0.8).fillCircle(last.x, last.y, ww * 0.8 + 3);  // splash where armour stops it
+    for (const sd of b.side || []) {
+      const sp = [{ x: sd.x, y: b.y0 + 6 }, { x: sd.x, y: sd.end }];
+      g.lineStyle(16, glowC, 0.2).strokePoints(sp); g.lineStyle(5, coreC, 0.85).strokePoints(sp); g.lineStyle(1.5, 0xffffff, 1).strokePoints(sp);
+    }
     if (Math.random() < 0.5) { const y = rand(Math.max(end, 0), b.y0); this.hitFx.explode(1, this.beamX(y), y); }
   }
   // ---- beam sound: an electric crackle (band-passed noise) over a quiet low tone in the track's key;
@@ -1359,6 +1454,27 @@ class Game extends Phaser.Scene {
     h.o.frequency.setTargetAtTime(mtof(Mus.scale(0) - 12), t, 0.05);
     h.bp.frequency.setTargetAtTime((this.focus ? 4500 : 2400) + this.power * 300, t, 0.05);
     h.cg.gain.setTargetAtTime(0.25 + Math.random() * 0.9, t, 0.008);       // random level jumps make it crackle
+  }
+  // Dragonfly's shop ability: laser darts that curve onto the nearest enemy and pierce (2, 3 or 4 per volley)
+  fireHomingLasers() {
+    const p = this.player, n = this.up.missile + 1;
+    for (let i = 0; i < n; i++) {
+      const s = i - (n - 1) / 2, b = this.shot(p.x + s * 14, p.y - 10, s * 0.5, 650, 'laser', 1.5, true);
+      if (b) { b.kind = 'hlaser'; b.setScale(0.7); b.hw = 3; b.hh = 10; }
+    }
+    Snd.play('laser');
+  }
+  // Bumble's shop ability: 1 to 3 orbs circle the ship, each firing upward and blocking normal enemy bullets it touches
+  updateOrbits(dt) {
+    const n = this.up.missile, p = this.player;
+    while (this.orbits.length < n) { const o = this.add.image(p.x, p.y, 'pollen').setDepth(19).setScale(0.5).setBlendMode(Phaser.BlendModes.ADD); o.fireT = Math.random() * 0.35; this.orbits.push(o); }
+    this.orbA = (this.orbA || 0) + dt * 2.6;
+    this.orbits.forEach((o, i) => {
+      const a = this.orbA + i * Math.PI * 2 / n;
+      o.setVisible(true).setPosition(p.x + Math.cos(a) * 58, p.y + Math.sin(a) * 46);
+      o.fireT -= dt; if (o.fireT <= 0) { o.fireT = 0.35; this.shot(o.x, o.y - 8, 0, 820, 'bolt', 1, false); }
+      this.eShots.each(s => { if (!s.boss && (s.x - o.x) ** 2 + (s.y - o.y) ** 2 < 15 * 15) { this.hitFx.explode(2, s.x, s.y); this.eShots.kill(s); } });
+    });
   }
   fireMissiles() {
     const p = this.player, n = this.up.missile >= 2 ? 2 : 1;
@@ -1586,7 +1702,7 @@ class Game extends Phaser.Scene {
     const gem = kind === 'gem';
     p.setTexture(gem ? 'gem' : 'pu_' + kind).setPosition(x + rand(-8, 8), y + rand(-8, 8)).setBlendMode(gem ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL);
     p.kind = kind; p.vx = gem ? rand(-140, 140) : rand(-30, 30); p.vy = gem ? rand(-200, -60) : -80;
-    if (kind === 'W') { p.cyc = (WEAPONS.indexOf(this.weapon) + 1) % WEAPONS.length; p.cycT = 1.5; p.setTexture('pu_' + WEAPON_INFO[WEAPONS[p.cyc]].pu); }
+    if (kind === 'W') { p.cyc = (WEAPONS.indexOf(this.weapon) + 1) % WEAPONS.length; p.cycT = 1.5; p.holdT = 0; p.setTexture('pu_' + WEAPON_INFO[WEAPONS[p.cyc]].pu); }
   }
   collect(p) {
     this.pickups.kill(p);
@@ -1598,7 +1714,10 @@ class Game extends Phaser.Scene {
       case 'W': {                                                        // weapon capsule: you get whichever weapon it shows
         const w = WEAPONS[p.cyc];
         if (this.weapon === w) this.charge(x, y);
-        else { this.weapon = w; this.announceWeapon(w); }
+        else {
+          this.weapon = w; this.announceWeapon(w);
+          if (this.power > this.capFor(w)) { this.power = this.capFor(w); this.pcharge = 0; }   // other ships' weapons stop at level 5
+        }
         break;
       }
       case 'H': this.shield = Math.min(3, this.shield + 1); this.popup(x, y, 'SHIELD', '#8fb0ff'); break;
@@ -1632,8 +1751,9 @@ class Game extends Phaser.Scene {
     });
   }
   // power-ups fill a charge; each weapon level needs one more than the last (1, 2, 3, 4)
+  capFor(w) { return this.ship && w === this.ship.weapon ? 8 : 5; }
   charge(x, y) {
-    if (this.power >= 5) { this.addScore(1000); this.popup(x, y, 'MAX POWER +1000'); return; }
+    if (this.power >= this.capFor(this.weapon)) { this.addScore(1000); this.popup(x, y, 'MAX POWER +1000'); return; }
     this.pcharge++;
     if (this.pcharge >= this.power) { this.power++; this.pcharge = 0; this.beamPulse = 0.3; this.popup(x, y, 'POWER UP  LV ' + this.power); }
     else this.popup(x, y, `POWER ${this.pcharge}/${this.power}`, '#ffd166', 16);
@@ -1651,7 +1771,7 @@ class Game extends Phaser.Scene {
     Snd.play('die'); this.cameras.main.shake(400, 0.02); this.hitStop = 0.12; this.flash(0.3);
     this.eShots.each(b => this.eShots.kill(b));
     if (this.lives <= 0) {
-      this.dead = true; p.setVisible(false); this.bubble.setVisible(false); this.thrust.stop(); this.stingRing.clear(); this.core.setVisible(false); this.focus = false;
+      this.dead = true; p.setVisible(false); (this.orbits || []).forEach(o => o.setVisible(false)); this.bubble.setVisible(false); this.thrust.stop(); this.stingRing.clear(); this.core.setVisible(false); this.focus = false;
       this.time.delayedCall(1400, () => this.gameOver());
     } else { this.invuln = 2.5; this.popup(p.x, p.y - 40, 'HULL BREACH', '#ff4d6d', 20); }
   }
@@ -1678,7 +1798,7 @@ class Game extends Phaser.Scene {
     const par = (this.player.x - W / 2) * 0.04; this.bgNear.tilePositionX = par; this.neb.tilePositionX = par * 0.4;
 
     if (this.state === 'title') {
-      this.player.x = W / 2 + Math.sin(this.t * 0.9) * 60; this.player.y = H - 250 + Math.sin(this.t * 1.7) * 8;
+      this.player.setVisible(false); this.player.x = W / 2 + Math.sin(this.t * 0.9) * 60; this.player.y = H - 250 + Math.sin(this.t * 1.7) * 8;
       this.player.rotation = Math.cos(this.t * 0.9) * -0.15;
       return;
     }
@@ -1717,17 +1837,20 @@ class Game extends Phaser.Scene {
       // ---- auto fire
       this.fireT -= dt;
       if (this.fireT <= 0) { this.fireT = (this.weapon === 'pollen' ? (this.focus ? 0.26 : 0.34) : 0.11) * (1 - 0.1 * this.up.rate); this.fireMain(); }
-      if (this.up.missile > 0) { this.missT -= dt; if (this.missT <= 0) { this.missT = 1.0 - 0.2 * this.up.missile; this.fireMissiles(); } }
+      if (this.up.missile > 0) {
+        if (this.ship.id === 'bumble') this.updateOrbits(dt);
+        else { this.missT -= dt; if (this.missT <= 0) { this.missT = 1.0 - 0.2 * this.up.missile; if (this.ship.id === 'dragonfly') this.fireHomingLasers(); else this.fireMissiles(); } }
+      }
     }
     this.updateBeam(dt);
 
     // ---- player shots
     this.pShots.each(b => {
-      if (b.kind === 'missile' || (b.kind === 'tracer' && b.home)) {
-        const tg = this.nearestEnemy(b.x, b.y), turn = b.kind === 'tracer' ? 6 : 7;     // retargets every frame; with no target it straightens and leaves
+      if (b.kind === 'missile' || b.kind === 'hlaser' || (b.kind === 'tracer' && b.home)) {
+        const tg = this.nearestEnemy(b.x, b.y), turn = b.kind === 'tracer' ? 6 : b.kind === 'hlaser' ? 9 : 7;     // retargets every frame; with no target it straightens and leaves
         if (tg) { const want = Math.atan2(tg.x - b.x, -(tg.y - b.y)); const d = Phaser.Math.Angle.Wrap(want - b.ang); b.ang += Phaser.Math.Clamp(d, -turn * dt, turn * dt); }
         else b.ang *= 1 - Math.min(1, dt * 3);
-        const s = b.kind === 'tracer' ? 700 : Math.min(780, Math.hypot(b.vx, b.vy) + 900 * dt);
+        const s = b.kind === 'tracer' ? 700 : b.kind === 'hlaser' ? 900 : Math.min(780, Math.hypot(b.vx, b.vy) + 900 * dt);
         b.vx = Math.sin(b.ang) * s; b.vy = -Math.cos(b.ang) * s; b.rotation = b.ang;
         if (b.kind === 'missile') this.trail.explode(1, b.x - b.vx * 0.02, b.y - b.vy * 0.02);
       }
@@ -1809,13 +1932,15 @@ class Game extends Phaser.Scene {
     }
 
     // ---- player shots vs enemies
+    const capsules = []; this.pickups.each(q => { if (q.kind === 'W') capsules.push(q); });
     this.pShots.each(b => {
+      for (const q of capsules) if (Math.abs(b.x - q.x) < 22 + b.hw && Math.abs(b.y - q.y) < 22 + b.hh) q.holdT = 0.6;   // shooting a capsule holds its weapon
       for (const e of this.enemies) {
         if (e.dead || e.y < -10) continue;
         if (b.hits && b.hits.has(e)) continue;
         if (Math.abs(b.x - e.x) < e.rx + b.hw && Math.abs(b.y - e.y) < e.ry + b.hh) {
           this.damage(e, b.dmg, b.x, b.y);
-          if (b.pierce) b.hits.add(e); else { if (b.kind === 'pollen') this.pollenBurst(b, e); this.pShots.kill(b); break; }
+          if (b.pierce) b.hits.add(e); else if (b.pierceLeft > 0) { b.pierceLeft--; (b.hits || (b.hits = new Set())).add(e); } else { if (b.kind === 'pollen') this.pollenBurst(b, e); this.pShots.kill(b); break; }
         }
       }
     });
@@ -1839,7 +1964,10 @@ class Game extends Phaser.Scene {
       } else {
         q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= 1 - Math.min(1, dt * 2); q.vy = Math.min(q.vy + 220 * dt, q.kind === 'gem' ? 150 : q.kind === 'W' ? 70 : 110);
       }
-      if (q.kind === 'W') {
+      if (q.kind === 'W' && q.holdT > 0) {                              // held: being shot keeps it on this weapon
+        q.holdT -= dt; q.setScale(1.22 + Math.sin(this.t * 40) * 0.05);
+        if (Math.random() < dt * 12) this.hitFx.explode(1, q.x + rand(-14, 14), q.y + rand(-14, 14));
+      } else if (q.kind === 'W') {
         q.cycT -= dt;
         if (q.cycT <= 0) { q.cycT = 1.5; q.cyc = (q.cyc + 1) % WEAPONS.length; q.setTexture('pu_' + WEAPON_INFO[WEAPONS[q.cyc]].pu); q.pop = 0.15; this.hitFx.explode(3, q.x, q.y); }
         q.pop = Math.max(0, (q.pop || 0) - dt); q.setScale(1.1 + q.pop * 2 + Math.sin(this.t * 8) * 0.06);
@@ -1863,7 +1991,7 @@ class Game extends Phaser.Scene {
     h.hi.setText(Math.max(this.hi, this.score).toLocaleString());
     h.wave.setText(String(this.level));
     h.mult.setText(this.combo > 1 ? `x${m}   CHAIN ${this.combo}` : '').setColor(m > 1 ? '#ffd166' : '#8a83b8');
-    h.weapon.setText(`${WEAPON_INFO[this.weapon].hud}  LV ${this.power}${this.power < 5 ? '  ' + '▰'.repeat(this.pcharge) + '▱'.repeat(this.power - this.pcharge) : ''}${this.up.missile ? '  + SEEKERS' : ''}${this.focus ? '   FOCUS' : ''}`);
+    h.weapon.setText(`${WEAPON_INFO[this.weapon].hud}  LV ${this.power}${this.power < this.capFor(this.weapon) ? '  ' + '▰'.repeat(this.pcharge) + '▱'.repeat(this.power - this.pcharge) : ' MAX'}${this.up.missile ? '  + ' + this.ship.subHud : ''}${this.focus ? '   FOCUS' : ''}`);
     h.credits.setText(`◆ ${this.credits}`);
     h.lives.forEach((im, i) => im.setVisible(i < this.lives));
     h.shield.setText(this.shield ? `SHIELD ×${this.shield}` : '');
