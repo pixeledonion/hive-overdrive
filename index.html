@@ -721,6 +721,15 @@ function makeTextures(s) {
   T('bolt', 12, 28, c => { c.shadowColor = '#ffb84d'; c.shadowBlur = 7; c.fillStyle = '#fff3c4'; c.fillRect(4, 3, 4, 22); });
   T('laser', 10, 38, c => { c.shadowColor = '#5ff2ff'; c.shadowBlur = 7; c.fillStyle = '#e6ffff'; c.fillRect(3, 3, 4, 32); });
   T('tracer', 8, 22, c => { c.shadowColor = '#d58cff'; c.shadowBlur = 6; c.fillStyle = '#f6e8ff'; c.fillRect(3, 2, 2, 18); });
+  // Nightwasp's weapons: dark outline, light pink-red core and a neon-red glow
+  T('boltR', 12, 28, c => { c.shadowColor = '#ff2340'; c.shadowBlur = 8; c.fillStyle = '#1a0006'; c.fillRect(3, 2, 6, 24); c.shadowBlur = 4; c.fillStyle = '#ffc2cc'; c.fillRect(4.5, 4, 3, 20); });
+  T('laserR', 10, 38, c => { c.shadowColor = '#ff2340'; c.shadowBlur = 8; c.fillStyle = '#1a0006'; c.fillRect(2, 2, 6, 34); c.shadowBlur = 4; c.fillStyle = '#ffd6dc'; c.fillRect(3.5, 4, 3, 30); });
+  T('tracerR', 8, 22, c => { c.shadowColor = '#ff2340'; c.shadowBlur = 6; c.fillStyle = '#1a0006'; c.fillRect(2, 1, 4, 20); c.fillStyle = '#ff8a9a'; c.fillRect(3, 2, 2, 18); });
+  T('pollenR', 40, 40, c => {
+    glow(c, 20, 20, 20, '255,35,64', 0.8);
+    circle(c, 20, 20, 10, 'rgba(26,0,6,0.85)', '#ff2340', 2.5, 12);
+    circle(c, 20, 20, 5, '#ffc2cc');
+  });
   T('pollen', 40, 40, c => {
     glow(c, 20, 20, 20, '182,255,95', 0.85);
     circle(c, 20, 20, 10, 'rgba(182,255,95,0.35)', '#e9ffcc', 2, 10);
@@ -1222,7 +1231,8 @@ class Game extends Phaser.Scene {
     if (!this.demo) { this.demoIdle = (this.demoIdle || 0) + dt; if (this.demoIdle > 2) this.startDemo(); return; }
     const d = this.demo, L = d.L, k = d.card;
     d.stepT -= dt; if (d.stepT <= 0) this.demoLevel((d.step + 1) % 3);
-    const add = (key, x, y, vx, vy, extra) => { const o = this.add.image(x, y, key).setBlendMode(Phaser.BlendModes.ADD); Object.assign(o, { vx, vy }, extra); k.add(o); d.shots.push(o); return o; };
+    const red = SHIPS[this.shipSel].id === 'nightwasp', tex = key => red && this.textures.exists(key + 'R') ? key + 'R' : key;
+    const add = (key, x, y, vx, vy, extra) => { const o = this.add.image(x, y, tex(key)).setBlendMode(Phaser.BlendModes.ADD); Object.assign(o, { vx, vy }, extra); k.add(o); d.shots.push(o); return o; };
     const cur = d.shots; d.shots = [];
     for (const o of cur) {
       o.x += o.vx * dt; o.y += o.vy * dt;
@@ -1239,9 +1249,10 @@ class Game extends Phaser.Scene {
     d.g.clear();
     if (d.weapon === 'laser') {
       const w = BEAM_W[L - 1] * (1 + Math.sin(this.t * 190) * 0.1), y0 = -64, y1 = -222;
-      const beam = (x, ww) => { d.g.lineStyle(ww * 2.5, 0x5ff2ff, 0.22).lineBetween(x, y0, x, y1); d.g.lineStyle(ww, 0xc8fbff, 0.85).lineBetween(x, y0, x, y1); d.g.lineStyle(2, 0xffffff, 1).lineBetween(x, y0, x, y1); };
+      const gc = red ? 0xff2340 : 0x5ff2ff, cc = red ? 0xffc8d0 : 0xc8fbff;
+      const beam = (x, ww) => { d.g.lineStyle(ww * 2.5, gc, 0.22).lineBetween(x, y0, x, y1); d.g.lineStyle(ww, cc, 0.85).lineBetween(x, y0, x, y1); d.g.lineStyle(2, 0xffffff, 1).lineBetween(x, y0, x, y1); };
       beam(0, w); if (L >= 8) { beam(-30, 5); beam(30, 5); }
-      d.g.fillStyle(0x5ff2ff, 0.35).fillCircle(0, y0, w * 1.4); d.g.fillStyle(0xffffff, 0.9).fillCircle(0, y0, w * 0.6);
+      d.g.fillStyle(gc, 0.35).fillCircle(0, y0, w * 1.4); d.g.fillStyle(0xffffff, 0.9).fillCircle(0, y0, w * 0.6);
     }
   }
   backToShips() {
@@ -1463,7 +1474,7 @@ class Game extends Phaser.Scene {
   // ---------- player weapons ----------
   shot(x, y, a, sp, key, dmg, pierce) {
     const b = this.pShots.get(); if (!b) return null;
-    b.setTexture(key).setPosition(x, y).setRotation(a);
+    b.setTexture(this.wtex(key)).setPosition(x, y).setRotation(a);
     Object.assign(b, { vx: Math.sin(a) * sp, vy: -Math.cos(a) * sp, dmg, pierce, kind: key, hits: pierce ? new Set() : null, hw: key === 'laser' ? 3 : 5, hh: key === 'laser' ? 15 : 11, ang: a, life: undefined, big: false, shards: 0, pierceLeft: 0, burstPierce: 0 });
     return b;
   }
@@ -1603,7 +1614,8 @@ class Game extends Phaser.Scene {
     }
     if (pts.length < 2) return;
     const ww = w * (1 + Math.sin(this.t * 190) * 0.1), hot = this.focus;
-    const glowC = hot ? 0xb48cff : 0x5ff2ff, coreC = hot ? 0xf1e6ff : 0xc8fbff;
+    const nw = this.ship && this.ship.id === 'nightwasp';
+    const glowC = nw ? (hot ? 0xff004c : 0xff2340) : hot ? 0xb48cff : 0x5ff2ff, coreC = nw ? (hot ? 0xffffff : 0xffc8d0) : hot ? 0xf1e6ff : 0xc8fbff;
     g.lineStyle(ww * 2.5, glowC, 0.22).strokePoints(pts);
     g.lineStyle(ww, coreC, 0.85).strokePoints(pts);
     g.lineStyle(2, 0xffffff, 1).strokePoints(pts);
@@ -1649,7 +1661,7 @@ class Game extends Phaser.Scene {
   // Bumble's shop ability: 1 to 3 orbs circle the ship, each firing upward and blocking normal enemy bullets it touches
   updateOrbits(dt) {
     const n = this.up.missile, p = this.player;
-    while (this.orbits.length < n) { const o = this.add.image(p.x, p.y, 'pollen').setDepth(19).setScale(0.5).setBlendMode(Phaser.BlendModes.ADD); o.fireT = Math.random() * 0.35; this.orbits.push(o); }
+    while (this.orbits.length < n) { const o = this.add.image(p.x, p.y, this.wtex('pollen')).setDepth(19).setScale(0.5).setBlendMode(Phaser.BlendModes.ADD); o.fireT = Math.random() * 0.35; this.orbits.push(o); }
     this.orbA = (this.orbA || 0) + dt * 2.6;
     this.orbits.forEach((o, i) => {
       const a = this.orbA + i * Math.PI * 2 / n;
@@ -1934,6 +1946,8 @@ class Game extends Phaser.Scene {
     });
   }
   // power-ups fill a charge; each weapon level needs one more than the last (1, 2, 3, 4)
+  // the Nightwasp fires red-and-black versions of every weapon
+  wtex(key) { return this.ship && this.ship.id === 'nightwasp' && this.textures.exists(key + 'R') ? key + 'R' : key; }
   secretUnlocked() { if (SECRET_UNLOCKED_FOR_TESTING) return true; try { return localStorage.getItem('hive-secret') === '1'; } catch (e) { return false; } }
   capFor(w) { return this.ship && (this.ship.allMax || w === this.ship.weapon) ? 8 : 5; }
   charge(x, y) {
