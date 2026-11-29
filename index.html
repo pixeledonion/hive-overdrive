@@ -88,7 +88,7 @@ const SHIPS = [
   { id: 'hornet',    name: 'HORNET',    weapon: 'spread', col: '#ff8a3d', blurb: 'Swept-wing striker built for wide coverage', sub: 'SEEKER PODS',   subDesc: 'Homing missiles hunt targets',              subHud: 'SEEKERS' },
   { id: 'dragonfly', name: 'DRAGONFLY', weapon: 'laser',  col: '#5ff2ff', blurb: 'Long-range lancer that cuts through lines',  sub: 'HOMING LASERS', subDesc: 'Laser darts curve onto targets',            subHud: 'HOMING LASERS' },
   { id: 'bumble',    name: 'BUMBLE',    weapon: 'pollen', col: '#b6ff5f', blurb: 'Heavy bruiser that blows swarms apart',       sub: 'ORBIT DRONES',  subDesc: 'Orbs circle you, fire and block bullets', subHud: 'ORBIT DRONES' },
-  { id: 'nightwasp', name: 'NIGHTWASP', weapon: 'laser', col: '#ff2340', blurb: 'Secret prototype: every weapon at full blast', sub: 'FULL ARSENAL', subDesc: 'Seekers, homing lasers and orbit drones', subHud: 'ARSENAL', secret: true, allMax: true },
+  { id: 'nightwasp', name: 'NIGHTWASP', weapon: 'spread', col: '#ff2340', blurb: 'Secret prototype: every weapon at full blast', sub: 'FULL ARSENAL', subDesc: 'Seekers, homing lasers and orbit drones', subHud: 'ARSENAL', secret: true, allMax: true },
 ];
 const WEAPON_INFO = { spread: { name: 'SPREAD SHOT', hud: 'SPREAD', col: '#ff8a3d', pu: 'S' }, laser: { name: 'LASER BEAM', hud: 'LASER', col: '#5ff2ff', pu: 'L' }, pollen: { name: 'POLLEN BURST', hud: 'POLLEN', col: '#b6ff5f', pu: 'O' } };
 
@@ -1209,7 +1209,7 @@ class Game extends Phaser.Scene {
     const ship = this.add.image(0, -32, 'ship_' + sh.id); k.add(ship);
     const label = this.add.text(-205, -205, '', st(20, sh.col)).setOrigin(0, 0.5); k.add(label);
     if (sh.secret && !this.secretUnlocked()) { ship.destroy(); g.destroy(); label.destroy(); k.img.setAlpha(1); this.demoIdle = -9999; return; }
-    this.demo = { card: k, ship, g, label, shots: [], weapon: sh.weapon, fireT: 0, steps: sh.allMax ? [['laser', 8], ['spread', 8], ['pollen', 8]] : [[sh.weapon, 1], [sh.weapon, 4], [sh.weapon, 8]] };
+    this.demo = { card: k, ship, g, label, shots: [], weapon: sh.weapon, fireT: 0, steps: sh.allMax ? [['spread', 8], ['laser', 8], ['pollen', 8]] : [[sh.weapon, 1], [sh.weapon, 4], [sh.weapon, 8]] };
     this.demoLevel(0);
   }
   demoLevel(i) {
@@ -1875,7 +1875,7 @@ class Game extends Phaser.Scene {
     if (e.host) this.partBroken(e);
     const r = Math.random(), boost = big ? 4 : 1;
     if (r < 0.045 * boost) this.drop(e.x, e.y, 'P');
-    else if (r < 0.065 * boost) { if (WEAPON_CAPSULE) this.drop(e.x, e.y, 'W'); }
+    else if (r < 0.065 * boost) { if (WEAPON_CAPSULE && this.ship.allMax) this.drop(e.x, e.y, 'W'); }   // weapon capsules only for the Nightwasp
     else if (r < 0.08 * boost) this.drop(e.x, e.y, 'H');
     else if (r < 0.092 * boost) this.drop(e.x, e.y, 'B');
     if (e.kind === 'splitter') { this.spawnMini(e.x - 12, e.y, -1); this.spawnMini(e.x + 12, e.y, 1); }
