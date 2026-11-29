@@ -1010,8 +1010,8 @@ class Game extends Phaser.Scene {
     this.ringCol = 0xffd166;
     this.bubble = this.add.image(0, 0, 'bubble').setDepth(21).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     this.thrust = this.add.particles(0, 0, 'spark', {
-      speedY: { min: 210, max: 340 }, speedX: { min: -22, max: 22 }, lifespan: { min: 220, max: 440 },   // a longer booster flame
-      scale: { start: 0.85, end: 0 }, alpha: { start: 0.9, end: 0 }, tint: [0xffffff, 0x5ff2ff, 0x3d7dff],
+      speedY: { min: 160, max: 280 }, speedX: { min: -25, max: 25 }, lifespan: { min: 120, max: 260 },
+      scale: { start: 0.75, end: 0 }, alpha: { start: 0.9, end: 0 }, tint: [0xffffff, 0x5ff2ff, 0x3d7dff],
       blendMode: 'ADD', frequency: 14, quantity: 2,
     }).setDepth(19);
     this.thrust.startFollow(this.player, 0, 28);
