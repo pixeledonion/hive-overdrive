@@ -96,6 +96,29 @@ Built and play-tested on the `test/living-beam` branch, then merged. The previou
 - New grooves (breaks, electro, an ambient pulse for soundscapes) and voices (reese bass, sub drone, pluck, bell). Melodic tracks get a stepwise, call-and-answer melody.
 - Bosses are always fast four-to-the-floor techno (146 to 165 BPM, rising through the game), each with its own flavour (acid, hard, rave, industrial, peak-time) and usually a new key.
 
+### 6. Ship select (merged to main 30 November 2026)
+Built and play-tested on the `test/ship-select` branch, then merged. The previous main is backed up as the branch `backup/main-2026-11-30`.
+
+**Start screen**
+- A carousel of ship cards: the ship in focus in front, the others faded to its left and right. Swipe, tap a side card or use the arrow keys to browse; each move plays a whoosh and chime and flashes the new card.
+- After 2 seconds on a card, a demo shows the ship at game size firing its main weapon at level 1, 4, then 8.
+- Tap the card in focus (or Enter) to choose that ship, then pick EASY (default) or HARD, stacked. The start-level picker was removed; games start at level 1.
+
+**Ships** (original designs, drawn in code with racer-style detail: layered panels, stripes, numbers, canopies, engine nozzles)
+| Ship | Look | Weapon | Level 8 | Shop ability |
+|---|---|---|---|---|
+| Hornet No. 01 | Amber swept delta with canards | Spread Shot | Spread only | Seeker Pods (homing missiles) |
+| Dragonfly No. 02 | White and cyan needle, two wing pairs | Laser Beam | Laser only | Homing Lasers (curving, piercing darts) |
+| Bumble No. 03 | "Shellback": striped wing-cases open over a glowing core | Pollen Burst | Pollen only | Orbit Drones (circle, fire, block normal bullets) |
+| Nightwasp No. 00 (secret) | Black and neon red, two long forward towers around a red energy channel | Starts with Spread | All weapons | Full Arsenal (all three abilities) |
+
+- Other weapons stop at level 5; levels 6 to 8 cost 5, 6 and 7 power-ups. Level 8 extras: spread bolts pierce one enemy; the beam adds two side beams; pollen burst bullets pierce one enemy.
+- The weapon capsule only drops for the Nightwasp (the other ships keep their own weapon). It holds its weapon while you shoot it and cycles again when you stop.
+- The Nightwasp's shots, beam, drones, glow, booster flame, sting rings and shield bubble are in its red / reddish-purple scheme.
+- The Nightwasp is earned by beating the level 12 boss (saved on the device). `SECRET_UNLOCKED_FOR_TESTING = true` currently unlocks it for testing; set it to false to make it a real secret.
+
+**Still to decide:** colour schemes for each ship (preview sheets were made: Hornet, Dragonfly, Bumble and Nightwasp variations).
+
 ## Decisions and recommendations so far
 
 | Topic | Decision or recommendation |
