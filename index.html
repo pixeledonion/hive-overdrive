@@ -740,12 +740,15 @@ function makeTextures(s) {
     circle(c, 20, 20, 5, '#ffffff');
   });
   T('missile', 14, 26, c => { glow(c, 7, 22, 5, '182,255,95'); poly(c, [[7, 1], [11, 8], [11, 19], [7, 17], [3, 19], [3, 8]], '#d8ff8a', '#16c60c', 2.2, 5); });
-  const orb = (k, rgb) => T(k, 22, 22, c => { glow(c, 11, 11, 11, rgb, 0.95); circle(c, 11, 11, 3.6, '#ffffff'); });
-  orb('orbP', '255,95,210'); orb('orbY', '255,214,90'); orb('orbB', '110,170,255');
-  T('needle', 12, 26, c => { c.shadowColor = '#ff5fd2'; c.shadowBlur = 8; path(c, [[6, 1], [9, 13], [6, 25], [3, 13]]); c.fillStyle = '#ffe0f6'; c.fill(); });
-  T('gem', 18, 22, c => {
-    const g = c.createLinearGradient(0, 0, 0, 22); g.addColorStop(0, '#f0ffd0'); g.addColorStop(1, '#5f9f1c');   // green crystals
-    poly(c, [[9, 2], [16, 9], [9, 20], [2, 9]], g, '#16c60c', 2.4, 8);
+  const orb = (k, rgb, edge) => T(k, 22, 22, c => { glow(c, 11, 11, 11, rgb, 0.95); circle(c, 11, 11, 5.6, null, edge, 2.4, 4); circle(c, 11, 11, 3.6, '#ffffff'); });   // strong border in the bullet's colour
+  orb('orbP', '255,95,210', '#e0189a'); orb('orbY', '255,214,90', '#e0a000'); orb('orbB', '110,170,255', '#1f5fff');
+  T('needle', 12, 26, c => { c.shadowColor = '#ff5fd2'; c.shadowBlur = 8; path(c, [[6, 1], [9, 13], [6, 25], [3, 13]]); c.fillStyle = '#ffe0f6'; c.fill(); c.shadowBlur = 3; c.strokeStyle = '#e0189a'; c.lineWidth = 2; c.stroke(); });
+  T('gem', 28, 32, c => {                                             // green crystals with a soft glowing halo
+    glow(c, 14, 15, 14, '182,255,95', 0.55);
+    c.save(); c.translate(5, 5);
+    const g = c.createLinearGradient(0, 0, 0, 22); g.addColorStop(0, '#f0ffd0'); g.addColorStop(1, '#5f9f1c');
+    poly(c, [[9, 2], [16, 9], [9, 20], [2, 9]], g, '#16c60c', 2.4, 12);
+    c.restore();
   });
   for (const k in PU) T('pu_' + k, 44, 44, c => {
     glow(c, 22, 22, 22, PU[k].rgb, 0.55);
