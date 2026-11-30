@@ -1542,11 +1542,11 @@ class Game extends Phaser.Scene {
   // Focus fires fewer, bigger orbs that hit harder and burst wider, for tanks and boss parts.
   firePollen() {
     const p = this.player, L = this.power;
-    const f = this.focus, b = this.shot(p.x, p.y - 26, 0, f ? 900 : 520, 'pollen', (1 + L) * (f ? 1.5 : 1), false);
+    const f = this.focus, b = this.shot(p.x, p.y - 26, 0, f ? 900 : 520, 'pollen', (1 + L) * (f ? 1.3 : 1), false);
     if (b) {
       const sc = POLLEN_SCALE[L - 1];                                  // the orb grows with each power level
       b.setScale(f ? sc * 1.4 : sc); b.hw = b.hh = 18 * b.scaleX; b.shards = POLLEN_SHARDS[L - 1]; b.burstPierce = L >= 8 ? 1 : 0;
-      b.big = f; if (f) b.swellTo = sc * 1.8;                                // focus: faster, bigger and swelling, 1.5x damage, forward-fan burst
+      b.big = f; if (f) { b.swellTo = sc * 1.55; b.shards = Math.max(4, Math.round(b.shards * 0.8)); }   // focus: faster, bigger and swelling, 1.3x damage, forward-fan burst with fewer bullets
     }
     Snd.play('pollenFire');
   }
@@ -2096,7 +2096,7 @@ class Game extends Phaser.Scene {
 
       // ---- auto fire
       this.fireT -= dt;
-      if (this.fireT <= 0) { this.fireT = (this.weapon === 'pollen' ? (this.focus ? 0.26 : 0.34) : 0.11) * (1 - 0.1 * this.up.rate); this.fireMain(); }
+      if (this.fireT <= 0) { this.fireT = (this.weapon === 'pollen' ? (this.focus ? 0.30 : 0.34) : 0.11) * (1 - 0.1 * this.up.rate); this.fireMain(); }
       if (this.up.missile > 0) {
         const id = this.ship.id, all = id === 'nightwasp';                 // the secret ship runs all three abilities
         if (id === 'bumble' || all) this.updateOrbits(dt);
