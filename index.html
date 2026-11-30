@@ -742,6 +742,8 @@ function makeTextures(s) {
   T('missile', 14, 26, c => { glow(c, 7, 22, 5, '182,255,95'); poly(c, [[7, 1], [11, 8], [11, 19], [7, 17], [3, 19], [3, 8]], '#d8ff8a', '#16c60c', 2.2, 5); });
   const orb = (k, rgb, edge) => T(k, 22, 22, c => { glow(c, 11, 11, 11, rgb, 0.95); circle(c, 11, 11, 5.6, null, edge, 2.4, 4); circle(c, 11, 11, 3.6, '#ffffff'); });   // strong border in the bullet's colour
   orb('orbP', '255,95,210', '#e0189a'); orb('orbY', '255,214,90', '#e0a000'); orb('orbB', '110,170,255', '#1f5fff');
+  // swarm enemies fire bullets in their own colour, so you can tell which enemy fired them
+  orb('orbC', '95,242,255', '#0aa6c8'); orb('orbA', '255,184,77', '#d07000'); orb('orbI', '191,246,255', '#5ab8e0');
   T('needle', 12, 26, c => { c.shadowColor = '#ff5fd2'; c.shadowBlur = 8; path(c, [[6, 1], [9, 13], [6, 25], [3, 13]]); c.fillStyle = '#ffe0f6'; c.fill(); c.shadowBlur = 3; c.strokeStyle = '#e0189a'; c.lineWidth = 2; c.stroke(); });
   T('gem', 28, 32, c => {                                             // green crystals with a soft glowing halo
     glow(c, 14, 15, 14, '182,255,95', 0.55);
@@ -1808,10 +1810,10 @@ class Game extends Phaser.Scene {
     if (this.dead) return;
     const a = this.aim(e.x, e.y), D = Math.PI / 2;
     switch (e.kind) {
-      case 'drone': this.eShot(e.x, e.y + 14, aimed ? a : D, 250, 'orbY'); break;
+      case 'drone': this.eShot(e.x, e.y + 14, aimed ? a : D, 250, 'orbC'); break;                                     // cyan, like the drone
       case 'sniper': this.eShot(e.x, e.y + 18, a, 380, 'needle'); Snd.play('snipe'); break;
-      case 'tank': for (let i = 0; i < 5; i++) this.eShot(e.x, e.y + 24, D + (i - 2) * 0.22, 220, 'orbP'); Snd.play('tankFire'); break;
-      case 'splitter': this.eShot(e.x - 8, e.y + 14, D - 0.25, 240, 'orbY'); this.eShot(e.x + 8, e.y + 14, D + 0.25, 240, 'orbY'); break;
+      case 'tank': for (let i = 0; i < 5; i++) this.eShot(e.x, e.y + 24, D + (i - 2) * 0.22, 220, 'orbA'); Snd.play('tankFire'); break;   // amber
+      case 'splitter': this.eShot(e.x - 8, e.y + 14, D - 0.25, 240, 'orbI'); this.eShot(e.x + 8, e.y + 14, D + 0.25, 240, 'orbI'); break;   // ice
     }
   }
   updateBoss(e, dt) {
