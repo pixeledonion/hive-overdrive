@@ -52,7 +52,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const V = new Phaser.Math.Vector2();
 const V2 = (x, y) => new Phaser.Math.Vector2(x, y);
 
-const COLORS = { drone: 0x4aa8ff, sniper: 0xff5fd2, tank: 0xffb84d, kamikaze: 0xff4d6d, splitter: 0xb6ff5f, mini: 0xd8ff8a, boss: 0xff5fd2, bwing: 0x5ff2ff, bjaw: 0xff5fd2, bpod: 0xffb84d };
+const COLORS = { drone: 0x5ff2ff, sniper: 0xff5fd2, tank: 0xffb84d, kamikaze: 0xff4d6d, splitter: 0x9fe6ff, mini: 0xd0f4ff, boss: 0xff5fd2, bwing: 0x5ff2ff, bjaw: 0xff5fd2, bpod: 0xffb84d };
 const ENEMY = {
   drone:    { hp: 2,  score: 100, gems: 2, fire: 5.5, r: 18 },
   sniper:   { hp: 3,  score: 150, gems: 3, fire: 3.2, r: 16 },
@@ -74,9 +74,8 @@ const PU = {
 // the three main weapons, in the order the weapon capsule cycles through them
 const WEAPONS = ['spread', 'laser', 'pollen'];
 const WEAPON_CAPSULE = true;
-// test: ice (pale icy white-blue) is the friendly-fire colour - every ship's shots, beams, orbs, missiles and the crystals.
-// The Nightwasp keeps its own red-flavoured weapons. Other colours mean enemies.
-const FRIENDLY_ICE = true;
+// test: green is the friendly-fire colour - every ship's shots, beams, orbs and missiles are green; other colours mean enemies
+const FRIENDLY_GREEN = true;
 // the secret ship is earned by beating the level 12 boss; switched on here so it can be tested
 const SECRET_UNLOCKED_FOR_TESTING = true;
 // weapon numbers by power level 1-8 (levels 6-8 only for a ship's own weapon)
@@ -724,9 +723,9 @@ function makeTextures(s) {
   const mirror = (pts, w) => pts.map(p => [w - p[0], p[1]]);
 
   T('spark', 16, 16, c => glow(c, 8, 8, 8, '255,255,255'));
-  T('bolt', 12, 28, c => { c.shadowColor = '#e4fbff'; c.shadowBlur = 5; c.fillStyle = '#7cc8f0'; c.fillRect(3, 2, 6, 24); c.shadowBlur = 0; c.fillStyle = '#f8feff'; c.fillRect(4, 3, 4, 22); });                 // friendly fire is ice
-  T('laser', 10, 38, c => { c.shadowColor = '#e4fbff'; c.shadowBlur = 5; c.fillStyle = '#7cc8f0'; c.fillRect(2, 2, 6, 34); c.shadowBlur = 0; c.fillStyle = '#f8feff'; c.fillRect(3, 3, 4, 32); });
-  T('tracer', 8, 22, c => { c.shadowColor = '#e4fbff'; c.shadowBlur = 4; c.fillStyle = '#7cc8f0'; c.fillRect(2, 1, 4, 20); c.shadowBlur = 0; c.fillStyle = '#f8feff'; c.fillRect(3, 2, 2, 18); });
+  T('bolt', 12, 28, c => { c.shadowColor = '#b6ff5f'; c.shadowBlur = 5; c.fillStyle = '#4fd93a'; c.fillRect(3, 2, 6, 24); c.shadowBlur = 0; c.fillStyle = '#d8ff8a'; c.fillRect(4, 3, 4, 22); });                 // friendly fire is green
+  T('laser', 10, 38, c => { c.shadowColor = '#b6ff5f'; c.shadowBlur = 5; c.fillStyle = '#4fd93a'; c.fillRect(2, 2, 6, 34); c.shadowBlur = 0; c.fillStyle = '#d8ff8a'; c.fillRect(3, 3, 4, 32); });
+  T('tracer', 8, 22, c => { c.shadowColor = '#b6ff5f'; c.shadowBlur = 4; c.fillStyle = '#4fd93a'; c.fillRect(2, 1, 4, 20); c.shadowBlur = 0; c.fillStyle = '#d8ff8a'; c.fillRect(3, 2, 2, 18); });
   // Nightwasp's weapons: dark outline, light pink-red core and a neon-red glow
   T('boltR', 12, 28, c => { c.shadowColor = '#ff2340'; c.shadowBlur = 8; c.fillStyle = '#1a0006'; c.fillRect(3, 2, 6, 24); c.shadowBlur = 4; c.fillStyle = '#ffc2cc'; c.fillRect(4.5, 4, 3, 20); });
   T('laserR', 10, 38, c => { c.shadowColor = '#ff2340'; c.shadowBlur = 8; c.fillStyle = '#1a0006'; c.fillRect(2, 2, 6, 34); c.shadowBlur = 4; c.fillStyle = '#ffd6dc'; c.fillRect(3.5, 4, 3, 30); });
@@ -737,22 +736,22 @@ function makeTextures(s) {
     circle(c, 20, 20, 5, '#ffc2cc');
   });
   T('pollen', 40, 40, c => {                                         // honey-yellow orb
-    glow(c, 20, 20, 20, '228,251,255', 0.9);
-    circle(c, 20, 20, 11.5, null, '#7cc8f0', 1.6, 4);                                // thin ice-blue border
-    circle(c, 20, 20, 10, 'rgba(228,251,255,0.45)', '#f8feff', 2, 10);
+    glow(c, 20, 20, 20, '182,255,95', 0.9);
+    circle(c, 20, 20, 11.5, null, '#4fd93a', 1.6, 4);                                // thin green border
+    circle(c, 20, 20, 10, 'rgba(182,255,95,0.45)', '#d8ff8a', 2, 10);
     circle(c, 20, 20, 5, '#ffffff');
   });
-  T('missile', 14, 26, c => { glow(c, 7, 22, 5, '228,251,255'); poly(c, [[7, 1], [11, 8], [11, 19], [7, 17], [3, 19], [3, 8]], '#f8feff', '#7cc8f0', 1.3, 4); });
+  T('missile', 14, 26, c => { glow(c, 7, 22, 5, '182,255,95'); poly(c, [[7, 1], [11, 8], [11, 19], [7, 17], [3, 19], [3, 8]], '#d8ff8a', '#4fd93a', 1.3, 4); });
   const orb = (k, rgb, edge) => T(k, 22, 22, c => { glow(c, 11, 11, 11, rgb, 0.95); circle(c, 11, 11, 5.2, null, edge, 1.4, 3); circle(c, 11, 11, 3.6, '#ffffff'); });   // strong border in the bullet's colour
   orb('orbP', '255,95,210', '#e0189a'); orb('orbY', '255,214,90', '#e0a000'); orb('orbB', '110,170,255', '#1f5fff');
   // swarm enemies fire bullets in their own colour, so you can tell which enemy fired them
-  orb('orbC', '74,168,255', '#1a6fe0'); orb('orbA', '255,184,77', '#d07000'); orb('orbG', '182,255,95', '#3fae0a');
+  orb('orbC', '95,242,255', '#0aa6c8'); orb('orbA', '255,184,77', '#d07000'); orb('orbI', '191,246,255', '#5ab8e0');
   T('needle', 12, 26, c => { c.shadowColor = '#ff5fd2'; c.shadowBlur = 5; path(c, [[6, 1], [9, 13], [6, 25], [3, 13]]); c.fillStyle = '#ffe0f6'; c.fill(); c.shadowBlur = 2; c.strokeStyle = '#e0189a'; c.lineWidth = 1.3; c.stroke(); });
-  T('gem', 28, 32, c => {                                             // ice crystals with a soft glowing halo
-    glow(c, 14, 15, 14, '228,251,255', 0.55);
+  T('gem', 28, 32, c => {                                             // green crystals with a soft glowing halo
+    glow(c, 14, 15, 14, '182,255,95', 0.55);
     c.save(); c.translate(5, 5);
-    const g = c.createLinearGradient(0, 0, 0, 22); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#9cd4ee');
-    poly(c, [[9, 2], [16, 9], [9, 20], [2, 9]], g, '#7cc8f0', 1.5, 10);
+    const g = c.createLinearGradient(0, 0, 0, 22); g.addColorStop(0, '#f0ffd0'); g.addColorStop(1, '#5f9f1c');
+    poly(c, [[9, 2], [16, 9], [9, 20], [2, 9]], g, '#4fd93a', 1.5, 10);
     c.restore();
   });
   for (const k in PU) T('pu_' + k, 44, 44, c => {
@@ -906,11 +905,11 @@ function makeTextures(s) {
   // enemies
   T('drone', 44, 40, c => {
     const wing = [[12, 12], [2, 4], [1, 20], [10, 26]];
-    poly(c, wing, '#0e1b3a', '#4aa8ff'); poly(c, mirror(wing, 44), '#0e1b3a', '#4aa8ff');
+    poly(c, wing, '#0e1b3a', '#5ff2ff'); poly(c, mirror(wing, 44), '#0e1b3a', '#5ff2ff');
     c.save(); c.beginPath(); c.ellipse(22, 18, 12, 13, 0, 0, Math.PI * 2); c.fillStyle = '#0e1b3a'; c.fill();
-    c.shadowColor = '#4aa8ff'; c.shadowBlur = 8; c.strokeStyle = '#4aa8ff'; c.lineWidth = 2; c.stroke();
+    c.shadowColor = '#5ff2ff'; c.shadowBlur = 8; c.strokeStyle = '#5ff2ff'; c.lineWidth = 2; c.stroke();
     c.lineWidth = 2.5; c.lineCap = 'round'; c.beginPath(); c.moveTo(17, 30); c.lineTo(15, 37); c.moveTo(27, 30); c.lineTo(29, 37); c.stroke(); c.restore();
-    glow(c, 22, 19, 9, '74,168,255', 0.9); circle(c, 22, 19, 2.6, '#ffffff');
+    glow(c, 22, 19, 9, '95,242,255', 0.9); circle(c, 22, 19, 2.6, '#ffffff');
   });
   T('sniper', 36, 48, c => {
     const fin = [[7, 18], [0, 32], [11, 28]];
@@ -929,12 +928,12 @@ function makeTextures(s) {
     glow(c, 18, 18, 8, '255,77,109'); circle(c, 18, 18, 2.4, '#fff');
   });
   T('splitter', 48, 48, c => {
-    circle(c, 24, 24, 18, '#16260a', '#b6ff5f', 2.5, 10);
-    c.save(); c.strokeStyle = '#b6ff5f'; c.lineWidth = 2; c.beginPath(); c.moveTo(24, 7); c.lineTo(24, 41); c.stroke();
+    circle(c, 24, 24, 18, '#0a1a26', '#bff6ff', 2.5, 10);                  // ice theme
+    c.save(); c.strokeStyle = '#bff6ff'; c.lineWidth = 2; c.beginPath(); c.moveTo(24, 7); c.lineTo(24, 41); c.stroke();
     c.lineCap = 'round'; [[24, 6, 24, 1], [24, 42, 24, 47], [6, 24, 1, 24], [42, 24, 47, 24]].forEach(l => { c.beginPath(); c.moveTo(l[0], l[1]); c.lineTo(l[2], l[3]); c.stroke(); }); c.restore();
-    glow(c, 16, 24, 7, '182,255,95'); glow(c, 32, 24, 7, '182,255,95');
+    glow(c, 16, 24, 7, '170,230,255'); glow(c, 32, 24, 7, '170,230,255'); circle(c, 16, 24, 2, '#ffffff'); circle(c, 32, 24, 2, '#ffffff');
   });
-  T('mini', 26, 26, c => { circle(c, 13, 13, 9, '#16260a', '#d8ff8a', 2, 8); glow(c, 13, 13, 6, '216,255,138'); });
+  T('mini', 26, 26, c => { circle(c, 13, 13, 9, '#0a1a26', '#e0faff', 2, 8); glow(c, 13, 13, 6, '200,240,255'); });
   T('boss', 220, 130, c => {
     const g = c.createLinearGradient(0, 0, 0, 130); g.addColorStop(0, '#3a0f4e'); g.addColorStop(1, '#12051c');
     poly(c, [[110, 6], [160, 14], [204, 40], [214, 72], [188, 96], [150, 104], [130, 124], [90, 124], [70, 104], [32, 96], [6, 72], [16, 40], [60, 14]], g, '#ff5fd2', 3, 16);
@@ -1044,7 +1043,7 @@ class Game extends Phaser.Scene {
     }).setDepth(19);
     this.thrust.startFollow(this.player, 0, 28);
     this.hitFx = this.add.particles(0, 0, 'spark', { speed: { min: 40, max: 170 }, lifespan: 180, scale: { start: 0.6, end: 0 }, blendMode: 'ADD', emitting: false }).setDepth(30);
-    this.trail = this.add.particles(0, 0, 'spark', { speed: { min: 0, max: 20 }, lifespan: 260, scale: { start: 0.5, end: 0 }, alpha: { start: 0.8, end: 0 }, tint: 0xe4fbff, blendMode: 'ADD', emitting: false }).setDepth(14);
+    this.trail = this.add.particles(0, 0, 'spark', { speed: { min: 0, max: 20 }, lifespan: 260, scale: { start: 0.5, end: 0 }, alpha: { start: 0.8, end: 0 }, tint: 0xb6ff5f, blendMode: 'ADD', emitting: false }).setDepth(14);
 
     this.flashRect = this.add.rectangle(W / 2, H / 2, W, H, 0xffffff, 1).setDepth(150).setAlpha(0);
     this.bossBar = this.add.graphics().setDepth(101);
@@ -1131,7 +1130,7 @@ class Game extends Phaser.Scene {
     h.pause = add(this.add.text(W - 46, 82, 'II', st(18)).setOrigin(0.5));
     h.weapon = add(this.add.text(18, H - 90, '', st(16, '#ffd166')));
     h.lives = []; for (let i = 0; i < 6; i++) h.lives.push(add(this.add.image(30 + i * 28, H - 40, 'shipMini')));
-    h.credits = add(this.add.text(W / 2, H - 64, '◆ 0', st(24, '#e4fbff')).setOrigin(0.5));
+    h.credits = add(this.add.text(W / 2, H - 64, '◆ 0', st(24, '#b6ff5f')).setOrigin(0.5));
     h.shield = add(this.add.text(W / 2, H - 30, '', st(14, '#8fb0ff')).setOrigin(0.5));
     h.bombBtn = add(this.add.image(W - 62, H - 54, 'bombBtn'));
     h.bombs = add(this.add.text(W - 28, H - 22, '2', st(18, '#ffd6f4')).setOrigin(0.5));
@@ -1271,7 +1270,7 @@ class Game extends Phaser.Scene {
     if (!this.demo) { this.demoIdle = (this.demoIdle || 0) + dt; if (this.demoIdle > 2) this.startDemo(); return; }
     const d = this.demo, L = d.L, k = d.card;
     d.stepT -= dt; if (d.stepT <= 0) this.demoLevel((d.step + 1) % 3);
-    const red = SHIPS[this.shipSel].id === 'nightwasp', tex = key => red && this.textures.exists(key + 'R') ? key + 'R' : key;
+    const red = !FRIENDLY_GREEN && SHIPS[this.shipSel].id === 'nightwasp', tex = key => red && this.textures.exists(key + 'R') ? key + 'R' : key;
     const add = (key, x, y, vx, vy, extra) => { const o = this.add.image(x, y, tex(key)).setBlendMode(Phaser.BlendModes.ADD); Object.assign(o, { vx, vy }, extra); k.add(o); d.shots.push(o); return o; };
     const cur = d.shots; d.shots = [];
     for (const o of cur) {
@@ -1289,8 +1288,8 @@ class Game extends Phaser.Scene {
     d.g.clear();
     if (d.weapon === 'laser') {
       const w = BEAM_W[L - 1] * (1 + Math.sin(this.t * 190) * 0.1), y0 = -64, y1 = -222;
-      const ice = FRIENDLY_ICE && !red, gc = red ? 0xff2340 : ice ? 0xe4fbff : 0x5ff2ff, cc = red ? 0xffc8d0 : ice ? 0xf8feff : 0xc8fbff;
-      const beam = (x, ww) => { d.g.lineStyle(ww * 2.5, gc, 0.14).lineBetween(x, y0, x, y1); if (ice) d.g.lineStyle(ww + 2.5, 0x7cc8f0, 0.8).lineBetween(x, y0, x, y1); d.g.lineStyle(ww, cc, 0.85).lineBetween(x, y0, x, y1); d.g.lineStyle(2, 0xffffff, 1).lineBetween(x, y0, x, y1); };
+      const gc = FRIENDLY_GREEN ? 0xb6ff5f : red ? 0xff2340 : 0x5ff2ff, cc = FRIENDLY_GREEN ? 0xd8ff8a : red ? 0xffc8d0 : 0xc8fbff;
+      const beam = (x, ww) => { d.g.lineStyle(ww * 2.5, gc, 0.14).lineBetween(x, y0, x, y1); if (FRIENDLY_GREEN) d.g.lineStyle(ww + 2.5, 0x4fd93a, 0.8).lineBetween(x, y0, x, y1); d.g.lineStyle(ww, cc, 0.85).lineBetween(x, y0, x, y1); d.g.lineStyle(2, 0xffffff, 1).lineBetween(x, y0, x, y1); };
       beam(0, w); if (L >= 8) { beam(-30, 5); beam(30, 5); }
       d.g.fillStyle(gc, 0.35).fillCircle(0, y0, w * 1.4); d.g.fillStyle(0xffffff, 0.9).fillCircle(0, y0, w * 0.6);
     }
@@ -1553,7 +1552,7 @@ class Game extends Phaser.Scene {
   }
   // the orb bursts where it hits: spread-shot bullets spike out from its centre and fly on to hit other enemies
   pollenBurst(b, hitEnemy) {
-    const col = this.ship && this.ship.id === 'nightwasp' ? 0xff2340 : FRIENDLY_ICE ? 0xe4fbff : 0xffc93a;
+    const col = FRIENDLY_GREEN ? 0xb6ff5f : this.ship && this.ship.id === 'nightwasp' ? 0xff2340 : 0xffc93a;
     const n = b.shards, off = Math.random() * Math.PI * 2;
     for (let i = 0; i < n; i++) {
       // normal: a full ring; focus: a forward fan, so the burst carries on up into the formation
@@ -1665,10 +1664,9 @@ class Game extends Phaser.Scene {
     const ww = w * (1 + Math.sin(this.t * 190) * 0.1), hot = this.focus;
     const nw = this.ship && this.ship.id === 'nightwasp';
     let glowC = nw ? (hot ? 0xff004c : 0xff2340) : hot ? 0xb48cff : 0x5ff2ff, coreC = nw ? (hot ? 0xffffff : 0xffc8d0) : hot ? 0xf1e6ff : 0xc8fbff;
-    const ice = FRIENDLY_ICE && !nw;   // the Nightwasp keeps its red beam
-    if (ice) { glowC = hot ? 0xa8e8ff : 0xe4fbff; coreC = hot ? 0xffffff : 0xf8feff; }   // ice beam; brighter lance in focus
+    if (FRIENDLY_GREEN) { glowC = hot ? 0x7dff2a : 0xb6ff5f; coreC = hot ? 0xf0ffd0 : 0xd8ff8a; }   // lime beam; brighter lance in focus
     g.lineStyle(ww * 2.5, glowC, 0.14).strokePoints(pts);
-    if (ice) g.lineStyle(ww + 2.5, 0x7cc8f0, 0.8).strokePoints(pts);   // thin ice-blue border
+    if (FRIENDLY_GREEN) g.lineStyle(ww + 2.5, 0x4fd93a, 0.8).strokePoints(pts);   // thin green border
     g.lineStyle(ww, coreC, 0.85).strokePoints(pts);
     g.lineStyle(2, 0xffffff, 1).strokePoints(pts);
     g.fillStyle(glowC, 0.35).fillCircle(pts[0].x, pts[0].y, ww * 1.4);                  // flare at the nose
@@ -1678,7 +1676,7 @@ class Game extends Phaser.Scene {
     if (end > -10) g.fillStyle(0xffffff, 0.8).fillCircle(last.x, last.y, ww * 0.8 + 3);  // splash where armour stops it
     for (const sd of b.side || []) {
       const sp = [{ x: sd.x, y: b.y0 + 6 }, { x: sd.x, y: sd.end }];
-      g.lineStyle(16, glowC, 0.13).strokePoints(sp); if (ice) g.lineStyle(6.5, 0x7cc8f0, 0.8).strokePoints(sp); g.lineStyle(5, coreC, 0.85).strokePoints(sp); g.lineStyle(1.5, 0xffffff, 1).strokePoints(sp);
+      g.lineStyle(16, glowC, 0.13).strokePoints(sp); if (FRIENDLY_GREEN) g.lineStyle(6.5, 0x4fd93a, 0.8).strokePoints(sp); g.lineStyle(5, coreC, 0.85).strokePoints(sp); g.lineStyle(1.5, 0xffffff, 1).strokePoints(sp);
     }
     if (Math.random() < 0.5) { const y = rand(Math.max(end, 0), b.y0); this.hitFx.explode(1, this.beamX(y), y); }
   }
@@ -1817,7 +1815,7 @@ class Game extends Phaser.Scene {
       case 'drone': this.eShot(e.x, e.y + 14, aimed ? a : D, 250, 'orbC'); break;                                     // cyan, like the drone
       case 'sniper': this.eShot(e.x, e.y + 18, a, 380, 'needle'); Snd.play('snipe'); break;
       case 'tank': for (let i = 0; i < 5; i++) this.eShot(e.x, e.y + 24, D + (i - 2) * 0.22, 220, 'orbA'); Snd.play('tankFire'); break;   // amber
-      case 'splitter': this.eShot(e.x - 8, e.y + 14, D - 0.25, 240, 'orbG'); this.eShot(e.x + 8, e.y + 14, D + 0.25, 240, 'orbG'); break;   // green, like the splitter
+      case 'splitter': this.eShot(e.x - 8, e.y + 14, D - 0.25, 240, 'orbI'); this.eShot(e.x + 8, e.y + 14, D + 0.25, 240, 'orbI'); break;   // ice
     }
   }
   updateBoss(e, dt) {
@@ -1999,7 +1997,7 @@ class Game extends Phaser.Scene {
   }
   // power-ups fill a charge; each weapon level needs one more than the last (1, 2, 3, 4)
   // the Nightwasp fires red-and-black versions of every weapon
-  wtex(key) { return this.ship && this.ship.id === 'nightwasp' && this.textures.exists(key + 'R') ? key + 'R' : key; }
+  wtex(key) { return !FRIENDLY_GREEN && this.ship && this.ship.id === 'nightwasp' && this.textures.exists(key + 'R') ? key + 'R' : key; }
   secretUnlocked() { if (SECRET_UNLOCKED_FOR_TESTING) return true; try { return localStorage.getItem('hive-secret') === '1'; } catch (e) { return false; } }
   capFor(w) { return this.ship && (this.ship.allMax || w === this.ship.weapon) ? 8 : 5; }
   charge(x, y) {
