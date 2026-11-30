@@ -775,6 +775,75 @@ function makeTextures(s) {
   };
   T('ship', 56, 64, c => ship(c, 1));
   T('shipMini', 24, 28, c => ship(c, 0.42));
+  // In each ship's art, k = how far its wings open in focus (0 normal, 1 fully open).
+  // Hornet No. 01: swept delta with forward canards, "Lava" colours. In focus its wings spread wider.
+  const hornetArt = (c, k) => {
+    const gr = (x0, y0, x1, y1, st) => { const g = c.createLinearGradient(x0, y0, x1, y1); st.forEach((col, i) => g.addColorStop(i / (st.length - 1), col)); return g; };
+    const hull = [[28, 1], [32, 12], [34, 22], [52, 36], [55, 47], [45, 50], [38, 47], [36, 59], [20, 59], [18, 47], [11, 50], [1, 47], [4, 36], [22, 22], [24, 12]];
+    c.save(); c.translate(28, 0); c.scale(1 + 0.14 * k, 1); c.translate(-28, 0);   // the wings (and everything on them) spread sideways
+    poly(c, hull.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.45)');
+    poly(c, hull, gr(0, 0, 0, 60, ['#ff9a6a', '#ff4a1c', '#7a1408']), '#ff4a1c', 1.6, 7);
+    clip(c, hull, () => [[[4, 40], [22, 30], [22, 34], [6, 44]], [[2, 45], [21, 37], [21, 40], [3, 48]]].forEach(ch => both(c, ch, 'rgba(30,20,20,0.9)')));
+    both(c, [[22, 24], [9, 33], [10, 36], [23, 29]], 'rgba(255,200,120,' + (0.3 + 0.2 * k) + ')');
+    both(c, [[1, 47], [0, 53], [6, 51], [11, 50]], '#ffb020', '#0a0a0c', 0.5, 0);
+    [[[22, 22], [9, 32]], [[18, 47], [13, 41]]].forEach(l => { ln(c, l, 'rgba(40,10,4,0.6)'); ln(c, l.map(([x, y]) => [56 - x, y]), 'rgba(40,10,4,0.6)'); });
+    num(c, '01', 14.5, 42, 5.5, '#ffe0a0', -0.5); num(c, '01', 41.5, 42, 5.5, '#ffe0a0', 0.5);
+    c.restore();
+    poly(c, [[28, 3], [31, 13], [32, 44], [30, 57], [26, 57], [24, 44], [25, 13]], gr(24, 0, 32, 0, ['#1a1a20', '#4a4a56', '#1a1a20']), '#0a0a0c', 0.7, 0);
+    ln(c, [[28, 4], [28, 14]], '#ffb020', 1); ln(c, [[24, 30], [24, 46]], 'rgba(40,10,4,0.6)'); ln(c, [[32, 30], [32, 46]], 'rgba(40,10,4,0.6)');
+    both(c, [[23, 13], [14 - 3 * k, 19 - 2 * k], [15 - 3 * k, 21 - 2 * k], [24, 17]], '#1a1a20', '#ff4a1c', 0.6, 0);   // canards flare forward
+    canopy(c, 28, 24, 3.2, 7, '#ff7a3d');
+    nozzle(c, 21.5, 55, 5, 5, '255,90,30'); nozzle(c, 29.5, 55, 5, 5, '255,90,30');
+  };
+  // Dragonfly No. 02: long needle with two wing pairs, white, cyan and navy. In focus the front wings swing forward
+  // and the rear wings swing back, like an insect spreading its wings.
+  const dragonflyArt = (c, k) => {
+    const rear = [[30, 34], [53, 39], [54, 45], [46, 46], [31, 44]], front = [[30, 17], [50, 9], [53, 13], [31, 24]];
+    const wg = c.createLinearGradient(30, 0, 54, 0); wg.addColorStop(0, '#1d3a7a'); wg.addColorStop(1, '#5ff2ff');
+    const side = () => {                                                 // the right-hand wings; drawn again mirrored for the left
+      c.save(); c.translate(30, 20); c.rotate(-0.25 * k); c.translate(-30, -20);
+      poly(c, front.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.4)'); poly(c, front, wg, '#bff6ff', 1, 6); poly(c, [[33, 19], [48, 12], [49, 14], [33, 21]], '#ffffff');
+      c.restore();
+      c.save(); c.translate(31, 40); c.rotate(0.22 * k); c.translate(-31, -40);
+      poly(c, rear.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.4)'); poly(c, rear, wg, '#bff6ff', 1, 6); poly(c, [[33, 38], [50, 41], [50, 43], [33, 41]], '#ffffff');
+      poly(c, [[53, 39], [55, 37], [56, 45], [54, 45]], '#ff5fd2');
+      c.restore();
+    };
+    side(); c.save(); c.translate(56, 0); c.scale(-1, 1); side(); c.restore();
+    const body = [[28, 0], [31, 9], [32, 30], [33, 52], [30, 60], [26, 60], [23, 52], [24, 30], [25, 9]];
+    poly(c, body.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.45)');
+    const g = c.createLinearGradient(23, 0, 33, 0); g.addColorStop(0, '#9fdcef'); g.addColorStop(0.5, '#ffffff'); g.addColorStop(1, '#7fbcd6');
+    poly(c, body, g, '#5ff2ff', 1.2, 7);
+    poly(c, [[26.5, 28], [29.5, 28], [30.5, 52], [25.5, 52]], '#1d3a7a'); ln(c, [[28, 29], [28, 51]], '#5ff2ff', 0.8);
+    [[[24, 30], [32, 30]], [[24, 44], [32, 44]], [[25, 10], [31, 10]]].forEach(l => ln(c, l, 'rgba(10,30,60,0.55)'));
+    canopy(c, 28, 17, 2.6, 6.5, '#5ff2ff'); num(c, '02', 28, 38, 4.6, '#ffffff');
+    nozzle(c, 25.5, 56, 5, 5, '95,242,255');
+  };
+  // Nightwasp No. 00 "Twin Tower": two long towers around an energy channel, cockpit body at the back, "Blood" colours.
+  // In focus the towers splay apart, the rear wings flare and the channel glows brighter.
+  const nightwaspArt = (c, k) => {
+    const gr = (x0, y0, x1, y1, st) => { const g = c.createLinearGradient(x0, y0, x1, y1); st.forEach((col, i) => g.addColorStop(i / (st.length - 1), col)); return g; };
+    const tower = [[16, 1], [21, 6], [22, 47], [19, 51], [14, 48], [13, 6]], wing = [[14, 45], [6, 54], [7, 59], [16, 57], [19, 52]], body = [[23, 37], [33, 37], [35, 49], [34, 59], [22, 59], [21, 49]];
+    poly(c, body.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.55)');
+    c.save(); c.fillStyle = `rgba(255,60,60,${0.16 + 0.18 * k})`; c.fillRect(22, 6, 12, 32); c.restore();
+    glow(c, 28, 20, 8 + 4 * k, '255,60,60', 0.35 + 0.4 * k); ln(c, [[28, 6], [28, 37]], 'rgba(255,128,128,0.6)', 0.7 + 0.6 * k);
+    const side = () => {                                                 // the left wing and tower; drawn again mirrored for the right
+      c.save(); c.translate(17, 52); c.rotate(0.3 * k); c.translate(-17, -52);
+      poly(c, wing.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.55)'); poly(c, wing, '#2a0508', '#ff3b3b', 1.2, 8); clip(c, wing, () => ln(c, [[14, 46], [6, 55]], '#ff8080', 1));
+      c.restore();
+      c.save(); c.translate(18, 48); c.rotate(-0.07 * k); c.translate(-18, -48);
+      poly(c, tower.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.55)'); poly(c, tower, gr(13, 0, 22, 0, ['#14020a', '#5a0a14', '#2a0508']), '#ff3b3b', 1.3, 9);
+      poly(c, [[14, 10], [20.5, 11], [21, 30], [14, 29]], 'rgba(0,0,0,0.3)');
+      [12, 20, 28, 36].forEach(y => ln(c, [[13.5, y], [21.5, y + 1]], 'rgba(120,120,140,0.4)'));
+      ln(c, [[21, 7], [21.8, 45]], '#ff8080', 0.9); poly(c, [[15, 14], [19.5, 15], [20, 24], [15, 23]], 'rgba(0,0,0,0.5)'); glow(c, 16, 2, 3 + 2 * k, '255,60,60');
+      c.restore();
+    };
+    side(); c.save(); c.translate(56, 0); c.scale(-1, 1); side(); c.restore();
+    num(c, '00', 17.5 - 2 * k, 33, 4.2, 'rgba(0,0,0,0.8)', -1.5 - 0.07 * k); num(c, '00', 38.5 + 2 * k, 33, 4.2, 'rgba(0,0,0,0.8)', 1.5 + 0.07 * k);
+    poly(c, body, gr(21, 0, 35, 0, ['#14020a', '#5a0a14', '#14020a']), '#ff3b3b', 1.2, 10);
+    c.save(); c.shadowColor = '#ffd0d0'; c.shadowBlur = 10; c.fillStyle = '#ffd0d0'; c.fillRect(24, 43, 8, 2.4); c.restore();
+    nozzle(c, 22.5, 57, 4.5, 5, '255,60,60'); nozzle(c, 29, 57, 4.5, 5, '255,60,60');
+  };
   // Bumble No. 03 "Shellback": striped wing-cases over a glowing core, "Honey" colours (gold with black bee stripes).
   // k = how far the wing-cases swing open (0 closed, 1 fully open in focus); the core glows brighter as they open.
   const bumbleArt = (c, k) => {
@@ -811,64 +880,13 @@ function makeTextures(s) {
   };
   const num = (c, t, x, y, size, col, rot = 0) => { c.save(); c.translate(x, y); c.rotate(rot); c.font = `bold ${size}px "Trebuchet MS", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = col; c.fillText(t, 0, 0); c.restore(); };
   const shipArt = {
-    hornet: c => {                       // No. 01: swept delta with forward canards, "Lava" colours (fiery orange-red, charcoal spine, amber tips)
-      const gr = (x0, y0, x1, y1, st) => { const g = c.createLinearGradient(x0, y0, x1, y1); st.forEach((col, i) => g.addColorStop(i / (st.length - 1), col)); return g; };
-      const hull = [[28, 1], [32, 12], [34, 22], [52, 36], [55, 47], [45, 50], [38, 47], [36, 59], [20, 59], [18, 47], [11, 50], [1, 47], [4, 36], [22, 22], [24, 12]];
-      poly(c, hull.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.45)');
-      poly(c, hull, gr(0, 0, 0, 60, ['#ff9a6a', '#ff4a1c', '#7a1408']), '#ff4a1c', 1.6, 7);
-      clip(c, hull, () => [[[4, 40], [22, 30], [22, 34], [6, 44]], [[2, 45], [21, 37], [21, 40], [3, 48]]].forEach(ch => both(c, ch, 'rgba(30,20,20,0.9)')));
-      both(c, [[22, 24], [9, 33], [10, 36], [23, 29]], 'rgba(255,200,120,0.3)');
-      poly(c, [[28, 3], [31, 13], [32, 44], [30, 57], [26, 57], [24, 44], [25, 13]], gr(24, 0, 32, 0, ['#1a1a20', '#4a4a56', '#1a1a20']), '#0a0a0c', 0.7, 0);
-      ln(c, [[28, 4], [28, 14]], '#ffb020', 1);
-      both(c, [[23, 13], [14, 19], [15, 21], [24, 17]], '#1a1a20', '#ff4a1c', 0.6, 0);
-      both(c, [[1, 47], [0, 53], [6, 51], [11, 50]], '#ffb020', '#0a0a0c', 0.5, 0);
-      [[[22, 22], [9, 32]], [[24, 30], [24, 46]], [[18, 47], [13, 41]]].forEach(l => { ln(c, l, 'rgba(40,10,4,0.6)'); ln(c, l.map(([x, y]) => [56 - x, y]), 'rgba(40,10,4,0.6)'); });
-      canopy(c, 28, 24, 3.2, 7, '#ff7a3d');
-      num(c, '01', 14.5, 42, 5.5, '#ffe0a0', -0.5); num(c, '01', 41.5, 42, 5.5, '#ffe0a0', 0.5);
-      nozzle(c, 21.5, 55, 5, 5, '255,90,30'); nozzle(c, 29.5, 55, 5, 5, '255,90,30');
-    },
-    dragonfly: c => {                    // No. 02: long needle with forward and rear wing pairs; white, cyan and navy, magenta accents
-      const rear = [[30, 34], [53, 39], [54, 45], [46, 46], [31, 44]], front = [[30, 17], [50, 9], [53, 13], [31, 24]];
-      [rear, front].forEach(w => {
-        both(c, w.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.4)');
-        const wg = c.createLinearGradient(30, 0, 54, 0); wg.addColorStop(0, '#1d3a7a'); wg.addColorStop(1, '#5ff2ff');
-        both(c, w, wg, '#bff6ff', 1, 6);
-      });
-      both(c, [[33, 38], [50, 41], [50, 43], [33, 41]], '#ffffff');                           // white wing stripes
-      both(c, [[33, 19], [48, 12], [49, 14], [33, 21]], '#ffffff');
-      both(c, [[53, 39], [55, 37], [56, 45], [54, 45]], '#ff5fd2');                            // magenta wingtip blades
-      const body = [[28, 0], [31, 9], [32, 30], [33, 52], [30, 60], [26, 60], [23, 52], [24, 30], [25, 9]];
-      poly(c, body.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.45)');
-      const g = c.createLinearGradient(23, 0, 33, 0); g.addColorStop(0, '#9fdcef'); g.addColorStop(0.5, '#ffffff'); g.addColorStop(1, '#7fbcd6');
-      poly(c, body, g, '#5ff2ff', 1.2, 7);
-      poly(c, [[26.5, 28], [29.5, 28], [30.5, 52], [25.5, 52]], '#1d3a7a');                    // navy dorsal panel
-      ln(c, [[28, 29], [28, 51]], '#5ff2ff', 0.8);
-      [[[24, 30], [32, 30]], [[24, 44], [32, 44]], [[25, 10], [31, 10]]].forEach(l => ln(c, l, 'rgba(10,30,60,0.55)'));
-      canopy(c, 28, 17, 2.6, 6.5, '#5ff2ff');
-      num(c, '02', 28, 38, 4.6, '#ffffff');
-      nozzle(c, 25.5, 56, 5, 5, '95,242,255');
-    },
+    hornet: c => hornetArt(c, 0),        // No. 01 (see hornetArt)
+    dragonfly: c => dragonflyArt(c, 0),  // No. 02 (see dragonflyArt)
     bumble: c => bumbleArt(c, 0),        // No. 03 "Shellback" (see bumbleArt)
   };
-  shipArt.nightwasp = c => {            // No. 00 "Twin Tower": two long towers around an energy channel, cockpit body at the back, "Blood" colours
-    const gr = (x0, y0, x1, y1, st) => { const g = c.createLinearGradient(x0, y0, x1, y1); st.forEach((col, i) => g.addColorStop(i / (st.length - 1), col)); return g; };
-    const tower = [[16, 1], [21, 6], [22, 47], [19, 51], [14, 48], [13, 6]], wing = [[14, 45], [6, 54], [7, 59], [16, 57], [19, 52]], body = [[23, 37], [33, 37], [35, 49], [34, 59], [22, 59], [21, 49]];
-    [tower, mirror(tower, 56), wing, mirror(wing, 56), body].forEach(w => poly(c, w.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.55)'));
-    c.save(); c.fillStyle = 'rgba(255,60,60,0.16)'; c.fillRect(22, 6, 12, 32); c.restore(); glow(c, 28, 20, 8, '255,60,60', 0.35); ln(c, [[28, 6], [28, 37]], 'rgba(255,128,128,0.6)', 0.7);
-    both(c, wing, '#2a0508', '#ff3b3b', 1.2, 8);
-    clip(c, wing, () => ln(c, [[14, 46], [6, 55]], '#ff8080', 1)); clip(c, mirror(wing, 56), () => ln(c, [[42, 46], [50, 55]], '#ff8080', 1));
-    poly(c, tower, gr(13, 0, 22, 0, ['#14020a', '#5a0a14', '#2a0508']), '#ff3b3b', 1.3, 9); poly(c, mirror(tower, 56), gr(43, 0, 34, 0, ['#14020a', '#5a0a14', '#2a0508']), '#ff3b3b', 1.3, 9);
-    both(c, [[14, 10], [20.5, 11], [21, 30], [14, 29]], 'rgba(0,0,0,0.3)');
-    [12, 20, 28, 36].forEach(y => { ln(c, [[13.5, y], [21.5, y + 1]], 'rgba(120,120,140,0.4)'); ln(c, [[42.5, y], [34.5, y + 1]], 'rgba(120,120,140,0.4)'); });
-    ln(c, [[21, 7], [21.8, 45]], '#ff8080', 0.9); ln(c, [[35, 7], [34.2, 45]], '#ff8080', 0.9);
-    both(c, [[15, 14], [19.5, 15], [20, 24], [15, 23]], 'rgba(0,0,0,0.5)');
-    glow(c, 16, 2, 3, '255,60,60'); glow(c, 40, 2, 3, '255,60,60');
-    poly(c, body, gr(21, 0, 35, 0, ['#14020a', '#5a0a14', '#14020a']), '#ff3b3b', 1.2, 10);
-    c.save(); c.shadowColor = '#ffd0d0'; c.shadowBlur = 10; c.fillStyle = '#ffd0d0'; c.fillRect(24, 43, 8, 2.4); c.restore();
-    num(c, '00', 17.5, 33, 4.2, 'rgba(0,0,0,0.8)', -1.5); num(c, '00', 38.5, 33, 4.2, 'rgba(0,0,0,0.8)', 1.5);
-    nozzle(c, 22.5, 57, 4.5, 5, '255,60,60'); nozzle(c, 29, 57, 4.5, 5, '255,60,60');
-  };
-  for (let f = 1; f <= 3; f++) T('ship_bumble_o' + f, 72, 64, c => { c.save(); c.translate(8, 0); bumbleArt(c, f / 3); c.restore(); });   // wing-case opening frames
+  shipArt.nightwasp = c => nightwaspArt(c, 0);   // No. 00 (see nightwaspArt)
+  const OPEN_ART = { hornet: hornetArt, dragonfly: dragonflyArt, bumble: bumbleArt, nightwasp: nightwaspArt };   // focus animation frames: wings open
+  for (const id in OPEN_ART) for (let f = 1; f <= 3; f++) T('ship_' + id + '_o' + f, 72, 64, c => { c.save(); c.translate(8, 0); OPEN_ART[id](c, f / 3); c.restore(); });
   for (const id in shipArt) {
     T('ship_' + id, 56, 64, c => shipArt[id](c));
     T('shipCard_' + id, 168, 192, c => { c.save(); c.scale(3, 3); shipArt[id](c); c.restore(); });   // three times the detail for the cards
@@ -2055,14 +2073,14 @@ class Game extends Phaser.Scene {
       this.core.setVisible(this.focus).setPosition(p.x, p.y + 2).setScale(0.8 + Math.sin(this.t * 14) * 0.15);
       if (this.pGlow) {                                                    // soft glow normally, back to full strength in focus
         this.pGlow.color = this.baseGlow;
-        this.pGlow.outerStrength += ((this.focus ? 2 : 1.4) - this.pGlow.outerStrength) * Math.min(1, dt * 10);
+        this.pGlow.outerStrength += ((this.focus ? 2.6 : 1.4) - this.pGlow.outerStrength) * Math.min(1, dt * 10);
       }
       if (this.focus && !this.wasFocus) Snd.play('focusOn');              // a very quiet, soft charge as focus starts
       this.wasFocus = this.focus;
-      if (this.ship.id === 'bumble') {                                    // the Bumble's wing-cases swing open in focus
+      {                                                                   // every ship's wings open in focus
         this.wingOpen = Phaser.Math.Clamp((this.wingOpen || 0) + (this.focus ? 1 : -1) * dt * 6, 0, 1);
-        const fr = Math.round(this.wingOpen * 3), key = fr ? 'ship_bumble_o' + fr : 'ship_bumble';
-        if (p.texture.key !== key) p.setTexture(key);
+        const fr = Math.round(this.wingOpen * 3), key = 'ship_' + this.ship.id + (fr ? '_o' + fr : '');
+        if (p.texture.key !== key && this.textures.exists(key)) p.setTexture(key);
       }
 
       // ---- auto fire
