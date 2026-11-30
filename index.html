@@ -85,9 +85,9 @@ const POLLEN_SHARDS = [6, 8, 10, 13, 16, 19, 22, 26];   // test: weapon capsules
 // the three ships: each starts with its own weapon, can power that weapon to level 8 (others stop at 5),
 // and has its own shop ability
 const SHIPS = [
-  { id: 'hornet',    name: 'HORNET',    weapon: 'spread', col: '#ff8a3d', blurb: 'Swept-wing striker built for wide coverage', sub: 'SEEKER PODS',   subDesc: 'Homing missiles hunt targets',              subHud: 'SEEKERS' },
+  { id: 'hornet',    name: 'HORNET',    weapon: 'spread', col: '#ff5a26', blurb: 'Swept-wing striker built for wide coverage', sub: 'SEEKER PODS',   subDesc: 'Homing missiles hunt targets',              subHud: 'SEEKERS' },
   { id: 'dragonfly', name: 'DRAGONFLY', weapon: 'laser',  col: '#5ff2ff', blurb: 'Long-range lancer that cuts through lines',  sub: 'HOMING LASERS', subDesc: 'Laser darts curve onto targets',            subHud: 'HOMING LASERS' },
-  { id: 'bumble',    name: 'BUMBLE',    weapon: 'pollen', col: '#b6ff5f', blurb: 'Heavy bruiser that blows swarms apart',       sub: 'ORBIT DRONES',  subDesc: 'Orbs circle you, fire and block bullets', subHud: 'ORBIT DRONES' },
+  { id: 'bumble',    name: 'BUMBLE',    weapon: 'pollen', col: '#ffc93a', blurb: 'Heavy bruiser that blows swarms apart',       sub: 'ORBIT DRONES',  subDesc: 'Orbs circle you, fire and block bullets', subHud: 'ORBIT DRONES' },
   { id: 'nightwasp', name: 'NIGHTWASP', weapon: 'spread', col: '#ff2340', blurb: 'Secret prototype: every weapon at full blast', sub: 'FULL ARSENAL', subDesc: 'Seekers, homing lasers and orbit drones', subHud: 'ARSENAL', secret: true, allMax: true },
 ];
 const WEAPON_INFO = { spread: { name: 'SPREAD SHOT', hud: 'SPREAD', col: '#ff8a3d', pu: 'S' }, laser: { name: 'LASER BEAM', hud: 'LASER', col: '#5ff2ff', pu: 'L' }, pollen: { name: 'POLLEN BURST', hud: 'POLLEN', col: '#b6ff5f', pu: 'O' } };
@@ -791,26 +791,21 @@ function makeTextures(s) {
   };
   const num = (c, t, x, y, size, col, rot = 0) => { c.save(); c.translate(x, y); c.rotate(rot); c.font = `bold ${size}px "Trebuchet MS", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = col; c.fillText(t, 0, 0); c.restore(); };
   const shipArt = {
-    hornet: c => {                       // No. 01: swept delta with forward canards; amber, black chevrons, silver spine
+    hornet: c => {                       // No. 01: swept delta with forward canards, "Lava" colours (fiery orange-red, charcoal spine, amber tips)
+      const gr = (x0, y0, x1, y1, st) => { const g = c.createLinearGradient(x0, y0, x1, y1); st.forEach((col, i) => g.addColorStop(i / (st.length - 1), col)); return g; };
       const hull = [[28, 1], [32, 12], [34, 22], [52, 36], [55, 47], [45, 50], [38, 47], [36, 59], [20, 59], [18, 47], [11, 50], [1, 47], [4, 36], [22, 22], [24, 12]];
-      poly(c, hull.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.45)');                       // drop shadow
-      const g = c.createLinearGradient(0, 0, 0, 60); g.addColorStop(0, '#ffe2a6'); g.addColorStop(0.5, '#ffad3b'); g.addColorStop(1, '#b1521a');
-      poly(c, hull, g, '#ff8a3d', 1.6, 7);
-      clip(c, hull, () => {
-        c.fillStyle = 'rgba(20,10,4,0.9)';                                                    // black chevrons across the wings
-        [[[4, 40], [22, 30], [22, 34], [6, 44]], [[2, 45], [21, 37], [21, 40], [3, 48]]].forEach(ch => { poly(c, ch, 'rgba(20,10,4,0.9)'); poly(c, mirror(ch, 56), 'rgba(20,10,4,0.9)'); });
-      });
-      both(c, [[22, 24], [9, 33], [10, 36], [23, 29]], 'rgba(255,255,255,0.35)');            // light upper wing panels
-      const spine = [[28, 3], [31, 13], [32, 44], [30, 57], [26, 57], [24, 44], [25, 13]];
-      const sg = c.createLinearGradient(24, 0, 32, 0); sg.addColorStop(0, '#9aa3b5'); sg.addColorStop(0.5, '#f4f6fb'); sg.addColorStop(1, '#8a93a6');
-      poly(c, spine, sg, '#2a1606', 0.7, 0);
-      ln(c, [[28, 4], [28, 14]], '#ff5fd2', 1);                                               // magenta nose stripe
-      both(c, [[23, 13], [14, 19], [15, 21], [24, 17]], '#2a1606', '#ff8a3d', 0.6, 0);        // forward canards
-      both(c, [[1, 47], [0, 53], [6, 51], [11, 50]], '#ff5fd2', '#2a1606', 0.5, 0);           // wingtip fins
-      [[[22, 22], [9, 32]], [[24, 30], [24, 46]], [[18, 47], [13, 41]]].forEach(l => { ln(c, l, 'rgba(40,18,4,0.6)'); ln(c, l.map(([x, y]) => [56 - x, y]), 'rgba(40,18,4,0.6)'); });
-      canopy(c, 28, 24, 3.2, 7, '#ffb84d');
-      num(c, '01', 14.5, 42, 5.5, '#ffffff', -0.5); num(c, '01', 41.5, 42, 5.5, '#ffffff', 0.5);
-      nozzle(c, 21.5, 55, 5, 5, '255,140,60'); nozzle(c, 29.5, 55, 5, 5, '255,140,60');
+      poly(c, hull.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.45)');
+      poly(c, hull, gr(0, 0, 0, 60, ['#ff9a6a', '#ff4a1c', '#7a1408']), '#ff4a1c', 1.6, 7);
+      clip(c, hull, () => [[[4, 40], [22, 30], [22, 34], [6, 44]], [[2, 45], [21, 37], [21, 40], [3, 48]]].forEach(ch => both(c, ch, 'rgba(30,20,20,0.9)')));
+      both(c, [[22, 24], [9, 33], [10, 36], [23, 29]], 'rgba(255,200,120,0.3)');
+      poly(c, [[28, 3], [31, 13], [32, 44], [30, 57], [26, 57], [24, 44], [25, 13]], gr(24, 0, 32, 0, ['#1a1a20', '#4a4a56', '#1a1a20']), '#0a0a0c', 0.7, 0);
+      ln(c, [[28, 4], [28, 14]], '#ffb020', 1);
+      both(c, [[23, 13], [14, 19], [15, 21], [24, 17]], '#1a1a20', '#ff4a1c', 0.6, 0);
+      both(c, [[1, 47], [0, 53], [6, 51], [11, 50]], '#ffb020', '#0a0a0c', 0.5, 0);
+      [[[22, 22], [9, 32]], [[24, 30], [24, 46]], [[18, 47], [13, 41]]].forEach(l => { ln(c, l, 'rgba(40,10,4,0.6)'); ln(c, l.map(([x, y]) => [56 - x, y]), 'rgba(40,10,4,0.6)'); });
+      canopy(c, 28, 24, 3.2, 7, '#ff7a3d');
+      num(c, '01', 14.5, 42, 5.5, '#ffe0a0', -0.5); num(c, '01', 41.5, 42, 5.5, '#ffe0a0', 0.5);
+      nozzle(c, 21.5, 55, 5, 5, '255,90,30'); nozzle(c, 29.5, 55, 5, 5, '255,90,30');
     },
     dragonfly: c => {                    // No. 02: long needle with forward and rear wing pairs; white, cyan and navy, magenta accents
       const rear = [[30, 34], [53, 39], [54, 45], [46, 46], [31, 44]], front = [[30, 17], [50, 9], [53, 13], [31, 24]];
@@ -833,41 +828,37 @@ function makeTextures(s) {
       num(c, '02', 28, 38, 4.6, '#ffffff');
       nozzle(c, 25.5, 56, 5, 5, '95,242,255');
     },
-    bumble: c => {                       // No. 03 "Shellback": armoured, striped wing-cases split open over a glowing core
-      const gr = (x0, x1, stops) => { const g = c.createLinearGradient(x0, 0, x1, 0); stops.forEach((col, i) => g.addColorStop(i / (stops.length - 1), col)); return g; };
-      const shellFill = pts => { poly(c, pts.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.45)'); poly(c, pts, gr(6, 26, ['#5f8f1c', '#d8ff8a', '#5f8f1c']), '#b6ff5f', 1.2, 6); };
-      poly(c, [[28, 12], [34, 22], [34, 52], [28, 58], [22, 52], [22, 22]], gr(22, 34, ['#3a5a10', '#d8ff8a', '#3a5a10'])); glow(c, 28, 38, 10, '182,255,95', 0.8);
+    bumble: c => {                       // No. 03 "Shellback": striped wing-cases open over a glowing core, "Honey" colours (gold with black bee stripes)
+      const gr = (x0, y0, x1, y1, st) => { const g = c.createLinearGradient(x0, y0, x1, y1); st.forEach((col, i) => g.addColorStop(i / (st.length - 1), col)); return g; };
+      poly(c, [[28, 12], [34, 22], [34, 52], [28, 58], [22, 52], [22, 22]], gr(22, 0, 34, 0, ['#6a4a04', '#ffe07a', '#6a4a04'])); glow(c, 28, 38, 10, '255,201,58', 0.8);
       const shell = [[26, 14], [12, 22], [6, 38], [10, 54], [22, 58], [24, 34]];
-      [shell, mirror(shell, 56)].forEach(sh => { shellFill(sh); clip(c, sh, () => { c.fillStyle = 'rgba(18,24,8,0.85)'; [30, 38, 46].forEach(y => c.fillRect(0, y, 56, 3)); }); });
+      [shell, mirror(shell, 56)].forEach(sh => {
+        poly(c, sh.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.45)'); poly(c, sh, gr(6, 0, 26, 0, ['#b07a0a', '#ffe07a', '#b07a0a']), '#ffc93a', 1.2, 6);
+        clip(c, sh, () => { c.fillStyle = 'rgba(14,10,2,0.9)'; [30, 38, 46].forEach(y => c.fillRect(0, y, 56, 3)); });
+      });
       both(c, [[24, 16], [14, 23], [15, 25], [24, 19]], 'rgba(255,255,255,0.35)');
-      poly(c, [[28, 3], [33, 12], [28, 16], [23, 12]], gr(23, 33, ['#8c9a6a', '#f2ffd6', '#7f8d5c']), '#b6ff5f', 1, 5); poly(c, [[28, 4], [30, 8], [26, 8]], '#ffd166');
-      canopy(c, 28, 11, 2.8, 4, '#b6ff5f'); num(c, '03', 13, 34, 4.4, '#ffffff', -0.3); num(c, '03', 43, 34, 4.4, '#ffffff', 0.3);
-      nozzle(c, 25.5, 56, 5, 5, '182,255,95');
+      poly(c, [[28, 3], [33, 12], [28, 16], [23, 12]], gr(23, 0, 33, 0, ['#c8a050', '#fff4c8', '#b89040']), '#ffc93a', 1, 5); poly(c, [[28, 4], [30, 8], [26, 8]], '#1c1606');
+      canopy(c, 28, 11, 2.8, 4, '#ffc93a'); num(c, '03', 13, 34, 4.4, '#1c1606', -0.3); num(c, '03', 43, 34, 4.4, '#1c1606', 0.3);
+      nozzle(c, 25.5, 56, 5, 5, '255,201,58');
     },
   };
-  shipArt.nightwasp = c => {            // No. 00 "Twin Tower": two long towers reaching forward around a red energy channel,
-                                        // a central cockpit body at the back and angled rear wings (black and neon red)
-    const tower = [[16, 1], [21, 6], [22, 47], [19, 51], [14, 48], [13, 6]];
-    const wing = [[14, 45], [6, 54], [7, 59], [16, 57], [19, 52]];
-    const body = [[23, 37], [33, 37], [35, 49], [34, 59], [22, 59], [21, 49]];
+  shipArt.nightwasp = c => {            // No. 00 "Twin Tower": two long towers around an energy channel, cockpit body at the back, "Blood" colours
+    const gr = (x0, y0, x1, y1, st) => { const g = c.createLinearGradient(x0, y0, x1, y1); st.forEach((col, i) => g.addColorStop(i / (st.length - 1), col)); return g; };
+    const tower = [[16, 1], [21, 6], [22, 47], [19, 51], [14, 48], [13, 6]], wing = [[14, 45], [6, 54], [7, 59], [16, 57], [19, 52]], body = [[23, 37], [33, 37], [35, 49], [34, 59], [22, 59], [21, 49]];
     [tower, mirror(tower, 56), wing, mirror(wing, 56), body].forEach(w => poly(c, w.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.55)'));
-    c.save(); c.fillStyle = 'rgba(255,35,64,0.12)'; c.fillRect(22, 6, 12, 32); c.restore();   // energy channel between the towers
-    glow(c, 28, 20, 8, '255,35,64', 0.35); ln(c, [[28, 6], [28, 37]], 'rgba(255,35,64,0.55)', 0.7);
-    both(c, wing, '#0b0b10', '#ff2340', 1.2, 8);
-    clip(c, wing, () => ln(c, [[14, 46], [6, 55]], '#ff2340', 1)); clip(c, mirror(wing, 56), () => ln(c, [[42, 46], [50, 55]], '#ff2340', 1));
-    const tg = c.createLinearGradient(13, 0, 22, 0); tg.addColorStop(0, '#050507'); tg.addColorStop(0.55, '#2e2e36'); tg.addColorStop(1, '#0b0b10');
-    poly(c, tower, tg, '#ff2340', 1.3, 9);
-    const tg2 = c.createLinearGradient(43, 0, 34, 0); tg2.addColorStop(0, '#050507'); tg2.addColorStop(0.55, '#2e2e36'); tg2.addColorStop(1, '#0b0b10');
-    poly(c, mirror(tower, 56), tg2, '#ff2340', 1.3, 9);
+    c.save(); c.fillStyle = 'rgba(255,60,60,0.16)'; c.fillRect(22, 6, 12, 32); c.restore(); glow(c, 28, 20, 8, '255,60,60', 0.35); ln(c, [[28, 6], [28, 37]], 'rgba(255,128,128,0.6)', 0.7);
+    both(c, wing, '#2a0508', '#ff3b3b', 1.2, 8);
+    clip(c, wing, () => ln(c, [[14, 46], [6, 55]], '#ff8080', 1)); clip(c, mirror(wing, 56), () => ln(c, [[42, 46], [50, 55]], '#ff8080', 1));
+    poly(c, tower, gr(13, 0, 22, 0, ['#14020a', '#5a0a14', '#2a0508']), '#ff3b3b', 1.3, 9); poly(c, mirror(tower, 56), gr(43, 0, 34, 0, ['#14020a', '#5a0a14', '#2a0508']), '#ff3b3b', 1.3, 9);
+    both(c, [[14, 10], [20.5, 11], [21, 30], [14, 29]], 'rgba(0,0,0,0.3)');
     [12, 20, 28, 36].forEach(y => { ln(c, [[13.5, y], [21.5, y + 1]], 'rgba(120,120,140,0.4)'); ln(c, [[42.5, y], [34.5, y + 1]], 'rgba(120,120,140,0.4)'); });
-    ln(c, [[21, 7], [21.8, 45]], '#ff2340', 0.9); ln(c, [[35, 7], [34.2, 45]], '#ff2340', 0.9);         // glowing inner edges
-    both(c, [[15, 14], [19.5, 15], [20, 24], [15, 23]], 'rgba(255,35,64,0.22)');                         // vents
-    glow(c, 16, 2, 3, '255,35,64'); glow(c, 40, 2, 3, '255,35,64');                                        // tower-tip lights
-    const bg = c.createLinearGradient(21, 0, 35, 0); bg.addColorStop(0, '#050507'); bg.addColorStop(0.5, '#34343c'); bg.addColorStop(1, '#050507');
-    poly(c, body, bg, '#ff2340', 1.2, 10);
-    c.save(); c.shadowColor = '#ff2340'; c.shadowBlur = 10; c.fillStyle = '#ff2340'; c.fillRect(24, 43, 8, 2.4); c.restore();   // red visor slit
-    num(c, '00', 17.5, 33, 4.2, 'rgba(255,35,64,0.85)', -1.5); num(c, '00', 38.5, 33, 4.2, 'rgba(255,35,64,0.85)', 1.5);
-    nozzle(c, 22.5, 57, 4.5, 5, '255,35,64'); nozzle(c, 29, 57, 4.5, 5, '255,35,64');
+    ln(c, [[21, 7], [21.8, 45]], '#ff8080', 0.9); ln(c, [[35, 7], [34.2, 45]], '#ff8080', 0.9);
+    both(c, [[15, 14], [19.5, 15], [20, 24], [15, 23]], 'rgba(0,0,0,0.5)');
+    glow(c, 16, 2, 3, '255,60,60'); glow(c, 40, 2, 3, '255,60,60');
+    poly(c, body, gr(21, 0, 35, 0, ['#14020a', '#5a0a14', '#14020a']), '#ff3b3b', 1.2, 10);
+    c.save(); c.shadowColor = '#ffd0d0'; c.shadowBlur = 10; c.fillStyle = '#ffd0d0'; c.fillRect(24, 43, 8, 2.4); c.restore();
+    num(c, '00', 17.5, 33, 4.2, 'rgba(0,0,0,0.8)', -1.5); num(c, '00', 38.5, 33, 4.2, 'rgba(0,0,0,0.8)', 1.5);
+    nozzle(c, 22.5, 57, 4.5, 5, '255,60,60'); nozzle(c, 29, 57, 4.5, 5, '255,60,60');
   };
   for (const id in shipArt) {
     T('ship_' + id, 56, 64, c => shipArt[id](c));
