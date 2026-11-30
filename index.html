@@ -254,29 +254,6 @@ const Snd = {
     setTimeout(() => { [src, hp, drive, dry, out, rm, rmg, crush, crg, comb, cfb, clp, cg, dl, fb, lp, wet, fl, fld, flfb, flw].forEach(n => n.disconnect()); }, (t - c.currentTime + dur + 4) * 1000);
     return t - c.currentTime;
   },
-  // Pollen charge-up: the laser beam's electric crackle (band-passed noise with random level jumps over a low tone
-  // in the song's key), getting higher and sharper as it fills, and crackling on at full charge while held
-  chargeStart() {
-    const c = this.ctx; if (!c || this.muted) return; this.chargeStop();
-    const src = c.createBufferSource(), bp = c.createBiquadFilter(), cg = c.createGain(), o = c.createOscillator(), og = c.createGain(), out = c.createGain();
-    src.buffer = this.buf; src.loop = true; bp.type = 'bandpass'; bp.Q.value = 3; src.connect(bp); bp.connect(cg); cg.connect(out);
-    o.type = 'sine'; og.gain.value = 0.5; o.connect(og); og.connect(out);
-    out.gain.setValueAtTime(0.0001, c.currentTime); out.gain.exponentialRampToValueAtTime(0.06, c.currentTime + 0.08); out.connect(this.fx);
-    src.start(); o.start();
-    this.chg = { src, bp, cg, o, out };
-  },
-  chargeTick(k) {
-    const h = this.chg; if (!h) return; const t = this.ctx.currentTime;
-    h.bp.frequency.setTargetAtTime(1600 + k * 3400, t, 0.03);
-    h.cg.gain.setTargetAtTime(0.25 + Math.random() * (0.6 + k * 0.6), t, 0.008);          // random level jumps make it crackle
-    h.o.frequency.setTargetAtTime(mtof(Mus.scale(0) - 12) * (1 + k), t, 0.05);
-    h.out.gain.setTargetAtTime(0.05 + k * 0.03, t, 0.05);
-  },
-  chargeStop() {
-    const h = this.chg; if (!h || !this.ctx) return; this.chg = null;
-    const t = this.ctx.currentTime; h.out.gain.cancelScheduledValues(t); h.out.gain.setTargetAtTime(0.0001, t, 0.03);
-    [h.src, h.o].forEach(n => { try { n.stop(t + 0.2); } catch (e) {} });
-  },
   setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : 0.85; },
   gap(name, g) { const t = this.ctx.currentTime; if (this.last[name] && t - this.last[name] < g) return false; this.last[name] = t; return true; },
   // play a drum-machine sound
@@ -312,8 +289,7 @@ const Snd = {
       case 'swipe': this.noise(0.24, 0.14, 700, 8000, t, 'bandpass'); this.tone(Mus.song ? mtof(Mus.scale(7)) : 660, null, 0.14, 'triangle', 0.09, t + 0.06); this.tone(Mus.song ? mtof(Mus.scale(11)) : 990, null, 0.2, 'triangle', 0.08, t + 0.12); this.tone(220, 110, 0.18, 'sine', 0.12, t); break;
       case 'choose': [0, 2, 4, 7].forEach((d, i) => this.tone(Mus.song ? mtof(Mus.scale(7 + d)) : 523 * Math.pow(2, d / 7), null, 0.14, 'square', 0.035, t + i * 0.06)); this.noise(0.3, 0.05, 2000, 9000, t, 'bandpass'); break;
       case 'pollenFire': if (this.gap(name, 0.06)) this.tone(260, 620, 0.09, 'sine', 0.05, t); break;
-      case 'megaLaunch': this.tone(70, 35, 0.6, 'sine', 0.3, t); this.noise(0.4, 0.12, 3000, 200, t); this.tone(Mus.song ? mtof(Mus.scale(7)) : 392, null, 0.25, 'square', 0.04, t); break;
-      case 'megaPop': this.noise(0.6, 0.22, 4000, 150, t); this.tone(120, 38, 0.55, 'sine', 0.28, t); this.hit('crash', t, 0.2, this.fx); break;
+      case 'clusterPop': if (this.gap(name, 0.05)) { this.noise(0.35, 0.14, 3500, 300, t); this.tone(160, 60, 0.3, 'sine', 0.18, t); this.tone(Mus.song ? mtof(Mus.scale(7)) : 523, null, 0.12, 'triangle', 0.05, t); } break;
       case 'pollenPop': if (this.gap(name, 0.035)) { this.noise(0.12, 0.07, 5000, 700, t, 'bandpass'); this.tone(mtof(Mus.note(1)), null, 0.14, 'triangle', 0.05, t); } break;
       case 'missile': if (this.gap(name, 0.08)) { this.hit('clave', t, 0.1, this.fx, 0.7); this.noise(0.16, 0.04, 3000, 700, t); } break;
       case 'hit': if (this.gap(name, 0.035)) this.hit('rim', t, 0.16, this.fx, r()); break;
@@ -1509,7 +1485,7 @@ class Game extends Phaser.Scene {
   shot(x, y, a, sp, key, dmg, pierce) {
     const b = this.pShots.get(); if (!b) return null;
     b.setTexture(this.wtex(key)).setPosition(x, y).setRotation(a);
-    Object.assign(b, { vx: Math.sin(a) * sp, vy: -Math.cos(a) * sp, dmg, pierce, kind: key, hits: pierce ? new Set() : null, hw: key === 'laser' ? 3 : 5, hh: key === 'laser' ? 15 : 11, ang: a, life: undefined, big: false, shards: 0, pierceLeft: 0, burstPierce: 0, mega: false });
+    Object.assign(b, { vx: Math.sin(a) * sp, vy: -Math.cos(a) * sp, dmg, pierce, kind: key, hits: pierce ? new Set() : null, hw: key === 'laser' ? 3 : 5, hh: key === 'laser' ? 15 : 11, ang: a, life: undefined, big: false, shards: 0, pierceLeft: 0, burstPierce: 0, cluster: false, mini: false });
     return b;
   }
   fireMain() {
@@ -1530,45 +1506,28 @@ class Game extends Phaser.Scene {
   // Focus fires fewer, bigger orbs that hit harder and burst wider, for tanks and boss parts.
   firePollen() {
     const p = this.player, L = this.power;
-    if (this.focus) return;                                        // holding still charges a mega-orb instead (updatePollenCharge)
     const b = this.shot(p.x, p.y - 26, 0, 520, 'pollen', 1 + L, false);
     if (b) {
       const sc = POLLEN_SCALE[L - 1];                                  // the orb grows with each power level
       b.setScale(sc); b.hw = b.hh = 18 * sc; b.shards = POLLEN_SHARDS[L - 1]; b.big = false; b.burstPierce = L >= 8 ? 1 : 0;
+      if (this.focus) { b.cluster = true; b.setScale(sc * 1.2); }                // focus: a cluster orb that bursts twice
     }
     Snd.play('pollenFire');
   }
-  // Pollen focus: hold still and an orb charges on the nose over 1 s (growing, brightening, rings closing in, crackling),
-  // then stays there, fully charged, for as long as you hold still. While it's out it blocks enemy bullets like a shield.
-  // Lift your finger (or move, or let go of Shift) to fire it as a mega-orb that hits up to 4x harder and bursts into
-  // about twice as many bullets. Released before a third charged, it fizzles.
-  updatePollenCharge(dt) {
-    const p = this.player, charging = !this.dead && this.weapon === 'pollen' && this.focus;
-    const pc = this.pc || (this.pc = { t: 0, orb: null, g: this.add.graphics().setDepth(22).setBlendMode(Phaser.BlendModes.ADD) });
-    pc.g.clear();
-    if (charging) {
-      if (!pc.orb) { pc.orb = this.add.image(p.x, p.y, this.wtex('pollen')).setDepth(22).setBlendMode(Phaser.BlendModes.ADD); pc.t = 0; Snd.chargeStart(); }
-      pc.t = Math.min(1, pc.t + dt);
-      const full = POLLEN_SCALE[this.power - 1] * 2.2, sc = 0.3 + (full - 0.3) * pc.t, y = p.y - 34 - sc * 12;
-      pc.orb.setPosition(p.x, y).setScale(sc * (1 + Math.sin(this.t * 30) * 0.06 * pc.t)).setAlpha(0.6 + 0.4 * pc.t);
-      const col = this.ship.id === 'nightwasp' ? 0xff2340 : 0xffc93a;
-      if (pc.t < 1) for (let i = 0; i < 2; i++) { const ph = (this.t * 2.2 + i * 0.5) % 1; pc.g.lineStyle(2, col, 0.7 * ph).strokeCircle(p.x, y, 18 + 60 * (1 - ph) * (1 - pc.t * 0.5)); }   // rings closing in
-      const r = 20 * pc.orb.scaleX + 6;                                     // shield: the orb blocks bullets that touch it
-      pc.g.lineStyle(2, col, pc.t >= 1 ? 0.55 + Math.sin(this.t * 10) * 0.2 : 0.3).strokeCircle(p.x, y, r);
-      this.eShots.each(b => { if ((b.x - p.x) ** 2 + (b.y - y) ** 2 < (r + b.r) ** 2) { this.hitFx.explode(3, b.x, b.y); this.eShots.kill(b); if (Snd.ctx && Snd.gap('orbBlock', 0.05)) Snd.tone(900, 1500, 0.06, 'triangle', 0.04, Snd.ctx.currentTime); } });
-      Snd.chargeTick(pc.t);
-    } else if (pc.orb) {
-      if (pc.t > 0.35) this.launchMega(pc.t); else { pc.orb.destroy(); pc.orb = null; pc.t = 0; Snd.chargeStop(); }
-    }
-  }
-  launchMega(k) {
-    const pc = this.pc, L = this.power, o = pc.orb;
-    const b = this.shot(o.x, o.y, 0, 600, 'pollen', (1 + L) * 4 * k, false);
-    if (b) { b.setScale(o.scaleX); b.hw = b.hh = 18 * o.scaleX; b.shards = Math.round(POLLEN_SHARDS[L - 1] * (1 + k)); b.big = false; b.mega = true; b.burstPierce = L >= 8 ? 1 : 0; }
-    o.destroy(); pc.orb = null; pc.t = 0; Snd.chargeStop(); Snd.play('megaLaunch'); this.shock(this.player.x, this.player.y - 40, 0xffffff, 0.6);
-  }
   // the orb bursts where it hits: spread-shot bullets spike out from its centre and fly on to hit other enemies
+  // Focus (cluster bomb): the first burst throws out mini-orbs (3 at level 1, up to 7 at level 8); each mini-orb bursts
+  // again into bullets when it hits something or at the end of its short flight.
   pollenBurst(b, hitEnemy) {
+    const col = this.ship && this.ship.id === 'nightwasp' ? 0xff2340 : 0xffc93a;
+    if (b.cluster) {
+      const L = this.power, m = 3 + Math.floor((L - 1) / 2), off = Math.random() * Math.PI * 2;
+      for (let i = 0; i < m; i++) {
+        const o = this.shot(b.x, b.y, off + i * Math.PI * 2 / m, 380, 'pollen', 1 + L / 2, false);
+        if (o) { o.mini = true; o.life = 0.3; o.setScale(0.5); o.hw = o.hh = 9; o.shards = Math.max(5, Math.round(POLLEN_SHARDS[L - 1] * 0.6)); o.burstPierce = b.burstPierce; if (hitEnemy) o.hits = new Set([hitEnemy]); }
+      }
+      this.shock(b.x, b.y, 0xffffff, 1.2); this.shock(b.x, b.y, col, 1.6); this.emitter(col).explode(18, b.x, b.y); this.cameras.main.shake(90, 0.004);
+      Snd.play('clusterPop'); return;
+    }
     const n = b.shards, off = Math.random() * Math.PI * 2;
     for (let i = 0; i < n; i++) {
       // normal: a full ring; focus: a forward fan, so the burst carries on up into the formation
@@ -1577,10 +1536,8 @@ class Game extends Phaser.Scene {
       if (s && hitEnemy) s.hits = new Set([hitEnemy]);              // the bullets can't hit the enemy the orb just struck
       if (s) s.pierceLeft = b.burstPierce;
     }
-    const col = this.ship && this.ship.id === 'nightwasp' ? 0xff2340 : 0xffc93a;
     this.shock(b.x, b.y, col, 0.4 + b.scaleX * 0.8); this.emitter(col).explode(4 + Math.round(b.scaleX * 8), b.x, b.y);
-    if (b.mega) { this.shock(b.x, b.y, 0xffffff, 2.2); this.emitter(col).explode(30, b.x, b.y); this.cameras.main.shake(160, 0.007); this.flash(0.12); Snd.play('megaPop'); }
-    else Snd.play('pollenPop');
+    Snd.play('pollenPop');
   }
 
   // ---------- living beam (the laser) ----------
@@ -2101,7 +2058,7 @@ class Game extends Phaser.Scene {
 
       // ---- auto fire
       this.fireT -= dt;
-      if (this.fireT <= 0) { this.fireT = (this.weapon === 'pollen' ? (this.focus ? 0.26 : 0.34) : 0.11) * (1 - 0.1 * this.up.rate); this.fireMain(); }
+      if (this.fireT <= 0) { this.fireT = (this.weapon === 'pollen' ? (this.focus ? 0.4 : 0.34) : 0.11) * (1 - 0.1 * this.up.rate); this.fireMain(); }
       if (this.up.missile > 0) {
         const id = this.ship.id, all = id === 'nightwasp';                 // the secret ship runs all three abilities
         if (id === 'bumble' || all) this.updateOrbits(dt);
@@ -2109,7 +2066,6 @@ class Game extends Phaser.Scene {
       }
     }
     this.updateBeam(dt);
-    this.updatePollenCharge(dt);
 
     // ---- player shots
     this.pShots.each(b => {
@@ -2121,7 +2077,7 @@ class Game extends Phaser.Scene {
         b.vx = Math.sin(b.ang) * s; b.vy = -Math.cos(b.ang) * s; b.rotation = b.ang;
         if (b.kind === 'missile') this.trail.explode(1, b.x - b.vx * 0.02, b.y - b.vy * 0.02);
       }
-      if (b.life !== undefined) { b.life -= dt; if (b.life <= 0) { this.pShots.kill(b); return; } b.setAlpha(Math.min(1, b.life * 8)); }
+      if (b.life !== undefined) { b.life -= dt; if (b.life <= 0) { if (b.mini) this.pollenBurst(b, null); this.pShots.kill(b); return; } if (!b.mini) b.setAlpha(Math.min(1, b.life * 8)); }
       b.x += b.vx * dt; b.y += b.vy * dt;
       if (b.y < -40 || b.y > H + 40 || b.x < -40 || b.x > W + 40) this.pShots.kill(b);
     });
