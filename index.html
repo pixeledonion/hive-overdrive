@@ -79,6 +79,8 @@ const FRIENDLY_GREEN = true;
 // the secret ship is earned by beating the level 12 boss; switched on here so it can be tested
 const SECRET_UNLOCKED_FOR_TESTING = true;
 // test: "Night green" - every ship drawn in the Nightwasp style (near-black hull, neon edges) in lime green
+// NIGHT_INVERT flips it for the three main ships (bright green hull, dark edges and trim); the Nightwasp stays dark
+const NIGHT_INVERT = false;
 const NIGHT_GREEN = true, NIGHT_HUE = 100, NIGHT_COL = '#7dff2a', NIGHT_HEX = 0x7dff2a;
 // weapon numbers by power level 1-8 (levels 6-8 only for a ship's own weapon)
 const SPREAD_SETS = [[0], [-0.05, 0.05], [-0.14, 0, 0.14], [-0.22, -0.07, 0.07, 0.22], [-0.3, -0.15, 0, 0.15, 0.3],
@@ -726,7 +728,7 @@ function makeTextures(s) {
   const mirror = (pts, w) => pts.map(p => [w - p[0], p[1]]);
   // Night green: repaints whatever a ship's art draws on this canvas. Hull fills and panel gradients go near-black green,
   // outlines and glows go neon green, white trim goes pale green and bright paint (fins, wingtips) goes neon.
-  const nightGreen = c => {
+  const nightGreen = (c, inv) => {
     if (!NIGHT_GREEN) return;
     const P = CanvasRenderingContext2D.prototype, fsD = Object.getOwnPropertyDescriptor(P, 'fillStyle'), ssD = Object.getOwnPropertyDescriptor(P, 'strokeStyle'), shD = Object.getOwnPropertyDescriptor(P, 'shadowColor');
     const norm = nightGreen.n || (nightGreen.n = document.createElement('canvas').getContext('2d'));
@@ -739,12 +741,17 @@ function makeTextures(s) {
     const neon = v => { const [r, g, b, a] = parse(v), l = hsl([r, g, b])[0]; return l < 0.22 ? out(0.5, 0.05, a) : out(1, Math.min(0.85, 0.55 + 0.4 * (l - 0.5)), a); };
     const fill = v => { if (typeof v !== 'string') return v; const [r, g, b, a] = parse(v), [l, sat] = hsl([r, g, b]);
       if (l > 0.9 && sat < 0.3) return out(1, 0.88, a); if (sat > 0.6 && l > 0.4 && l < 0.75 && a > 0.8) return out(1, 0.55, a); return dark(v); };
-    Object.defineProperty(c, 'fillStyle', { configurable: true, get() { return fsD.get.call(c); }, set(v) { fsD.set.call(c, fill(v)); } });
-    Object.defineProperty(c, 'strokeStyle', { configurable: true, get() { return ssD.get.call(c); }, set(v) { ssD.set.call(c, typeof v === 'string' ? neon(v) : v); } });
-    Object.defineProperty(c, 'shadowColor', { configurable: true, get() { return shD.get.call(c); }, set(v) { shD.set.call(c, neon(v)); } });
+    // inverted: the hull is lit green and everything that would glow green (edges, trim, accents, glows) goes dark
+    const lit = v => { const [r, g, b, a] = parse(v), l = hsl([r, g, b])[0]; return l < 0.08 && a < 0.7 ? `rgba(0,0,0,${a})` : out(0.85, 0.3 + 0.35 * l, a); };
+    const ink = v => out(0.6, 0.07, parse(v)[3]);
+    const fillI = v => { if (typeof v !== 'string') return v; const [r, g, b, a] = parse(v), [l, sat] = hsl([r, g, b]);
+      if ((l > 0.9 && sat < 0.3) || (sat > 0.6 && l > 0.4 && l < 0.75 && a > 0.8)) return ink(v); return lit(v); };
+    Object.defineProperty(c, 'fillStyle', { configurable: true, get() { return fsD.get.call(c); }, set(v) { fsD.set.call(c, (inv ? fillI : fill)(v)); } });
+    Object.defineProperty(c, 'strokeStyle', { configurable: true, get() { return ssD.get.call(c); }, set(v) { ssD.set.call(c, typeof v === 'string' ? (inv ? ink : neon)(v) : v); } });
+    Object.defineProperty(c, 'shadowColor', { configurable: true, get() { return shD.get.call(c); }, set(v) { shD.set.call(c, (inv ? ink : neon)(v)); } });
     const grad = (g, f) => { const add = g.addColorStop; g.addColorStop = (o, v) => add.call(g, o, f(v)); return g; };
-    c.createLinearGradient = (...a) => grad(P.createLinearGradient.apply(c, a), dark);     // hull gradients go dark
-    c.createRadialGradient = (...a) => grad(P.createRadialGradient.apply(c, a), neon);     // glows go neon
+    c.createLinearGradient = (...a) => grad(P.createLinearGradient.apply(c, a), inv ? lit : dark);     // hull gradients go dark
+    c.createRadialGradient = (...a) => grad(P.createRadialGradient.apply(c, a), inv ? ink : neon);     // glows go neon
   };
 
   T('spark', 16, 16, c => glow(c, 8, 8, 8, '255,255,255'));
@@ -920,11 +927,11 @@ function makeTextures(s) {
   };
   shipArt.nightwasp = c => nightwaspArt(c, 0);   // No. 00 (see nightwaspArt)
   const OPEN_ART = { hornet: hornetArt, dragonfly: dragonflyArt, bumble: bumbleArt, nightwasp: nightwaspArt };   // focus animation frames: wings open
-  for (const id in OPEN_ART) for (let f = 1; f <= 3; f++) T('ship_' + id + '_o' + f, 72, 64, c => { nightGreen(c); c.save(); c.translate(8, 0); OPEN_ART[id](c, f / 3); c.restore(); });
+  for (const id in OPEN_ART) for (let f = 1; f <= 3; f++) T('ship_' + id + '_o' + f, 72, 64, c => { nightGreen(c, NIGHT_INVERT && id !== 'nightwasp'); c.save(); c.translate(8, 0); OPEN_ART[id](c, f / 3); c.restore(); });
   for (const id in shipArt) {
-    T('ship_' + id, 56, 64, c => { nightGreen(c); shipArt[id](c); });
-    T('shipCard_' + id, 168, 192, c => { nightGreen(c); c.save(); c.scale(3, 3); shipArt[id](c); c.restore(); });   // three times the detail for the cards
-    T('shipMini_' + id, 24, 28, c => { nightGreen(c); c.save(); c.scale(0.42, 0.42); shipArt[id](c); c.restore(); });
+    T('ship_' + id, 56, 64, c => { nightGreen(c, NIGHT_INVERT && id !== 'nightwasp'); shipArt[id](c); });
+    T('shipCard_' + id, 168, 192, c => { nightGreen(c, NIGHT_INVERT && id !== 'nightwasp'); c.save(); c.scale(3, 3); shipArt[id](c); c.restore(); });   // three times the detail for the cards
+    T('shipMini_' + id, 24, 28, c => { nightGreen(c, NIGHT_INVERT && id !== 'nightwasp'); c.save(); c.scale(0.42, 0.42); shipArt[id](c); c.restore(); });
   }
 
   // enemies
