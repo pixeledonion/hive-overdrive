@@ -288,6 +288,7 @@ const Snd = {
       case 'laser': if (this.gap(name, 0.06)) this.tone(2400, 1700, 0.05, 'sawtooth', 0.008, t); break;
       case 'swipe': this.noise(0.24, 0.14, 700, 8000, t, 'bandpass'); this.tone(Mus.song ? mtof(Mus.scale(7)) : 660, null, 0.14, 'triangle', 0.09, t + 0.06); this.tone(Mus.song ? mtof(Mus.scale(11)) : 990, null, 0.2, 'triangle', 0.08, t + 0.12); this.tone(220, 110, 0.18, 'sine', 0.12, t); break;
       case 'choose': [0, 2, 4, 7].forEach((d, i) => this.tone(Mus.song ? mtof(Mus.scale(7 + d)) : 523 * Math.pow(2, d / 7), null, 0.14, 'square', 0.035, t + i * 0.06)); this.noise(0.3, 0.05, 2000, 9000, t, 'bandpass'); break;
+      case 'focusOn': if (this.gap(name, 0.25)) { this.tone(320, 760, 0.28, 'sine', 0.018, t); this.tone(640, 1520, 0.22, 'triangle', 0.006, t + 0.04); } break;
       case 'pollenFire': if (this.gap(name, 0.06)) this.tone(260, 620, 0.09, 'sine', 0.05, t); break;
       case 'pollenPop': if (this.gap(name, 0.035)) { this.noise(0.12, 0.07, 5000, 700, t, 'bandpass'); this.tone(mtof(Mus.note(1)), null, 0.14, 'triangle', 0.05, t); } break;
       case 'missile': if (this.gap(name, 0.08)) { this.hit('clave', t, 0.1, this.fx, 0.7); this.noise(0.16, 0.04, 3000, 700, t); } break;
@@ -1319,7 +1320,7 @@ class Game extends Phaser.Scene {
     // the Nightwasp's glow, booster flame, sting rings, shield bubble and focus dot are a reddish light purple
     const nw = this.ship.id === 'nightwasp', aura = 0xe864ff;
     this.baseGlow = nw ? aura : 0x5ff2ff; this.wingOpen = 0;
-    if (this.pGlow) { this.pGlow.color = this.baseGlow; this.pGlow.outerStrength = 2; }
+    if (this.pGlow) { this.pGlow.color = this.baseGlow; this.pGlow.outerStrength = 0; }   // the glow is off until focus
     this.thrust.ops.tint.loadConfig({ tint: nw ? [aura, 0xff5fd2, 0xc070ff] : [0xffffff, 0x5ff2ff, 0x3d7dff] });   // booster flame colours
     this.ringCol = nw ? aura : 0xffd166;
     if (nw) { this.bubble.setTint(aura); this.core.setTint(aura); } else { this.bubble.clearTint(); this.core.clearTint(); }
@@ -2052,11 +2053,12 @@ class Game extends Phaser.Scene {
       sr.lineStyle(2, this.ringCol, 0.1 + Math.sin(this.t * 3) * 0.03).strokeCircle(p.x, p.y, 200);
       sr.lineStyle(2, this.ringCol, 0.16).strokeCircle(p.x, p.y, 95);
       this.core.setVisible(this.focus).setPosition(p.x, p.y + 2).setScale(0.8 + Math.sin(this.t * 14) * 0.15);
-      if (this.pGlow) {                                                    // focus: the ship's glow turns bright white
-        const gs = this.focus ? 4.5 + Math.sin(this.t * 10) * 0.5 : 2;
-        this.pGlow.outerStrength += (gs - this.pGlow.outerStrength) * Math.min(1, dt * 10);
-        this.pGlow.color = this.focus ? 0xffffff : this.baseGlow;
+      if (this.pGlow) {                                                    // the ship's own glow shows only in focus
+        this.pGlow.color = this.baseGlow;
+        this.pGlow.outerStrength += ((this.focus ? 2 : 0) - this.pGlow.outerStrength) * Math.min(1, dt * 10);
       }
+      if (this.focus && !this.wasFocus) Snd.play('focusOn');              // a very quiet, soft charge as focus starts
+      this.wasFocus = this.focus;
       if (this.ship.id === 'bumble') {                                    // the Bumble's wing-cases swing open in focus
         this.wingOpen = Phaser.Math.Clamp((this.wingOpen || 0) + (this.focus ? 1 : -1) * dt * 6, 0, 1);
         const fr = Math.round(this.wingOpen * 3), key = fr ? 'ship_bumble_o' + fr : 'ship_bumble';
