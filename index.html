@@ -69,7 +69,7 @@ const NORMAL_HP = { drone: 3, sniper: 4, splitter: 6, tank: 14 };
 const PU = {
   P: { rgb: '255,209,102', hex: '#ffd166' }, S: { rgb: '255,138,61', hex: '#ff8a3d' },
   L: { rgb: '95,242,255', hex: '#5ff2ff' },  H: { rgb: '143,176,255', hex: '#8fb0ff' },
-  B: { rgb: '255,95,210', hex: '#ff5fd2' }, O: { rgb: '182,255,95', hex: '#b6ff5f' },
+  B: { rgb: '255,95,210', hex: '#ff5fd2' }, O: { rgb: '255,201,58', hex: '#ffc93a' },
 };
 // the three main weapons, in the order the weapon capsule cycles through them
 const WEAPONS = ['spread', 'laser', 'pollen'];
@@ -90,7 +90,7 @@ const SHIPS = [
   { id: 'bumble',    name: 'BUMBLE',    weapon: 'pollen', col: '#ffc93a', blurb: 'Heavy bruiser that blows swarms apart',       sub: 'ORBIT DRONES',  subDesc: 'Orbs circle you, fire and block bullets', subHud: 'ORBIT DRONES' },
   { id: 'nightwasp', name: 'NIGHTWASP', weapon: 'spread', col: '#ff2340', blurb: 'Secret prototype: every weapon at full blast', sub: 'FULL ARSENAL', subDesc: 'Seekers, homing lasers and orbit drones', subHud: 'ARSENAL', secret: true, allMax: true },
 ];
-const WEAPON_INFO = { spread: { name: 'SPREAD SHOT', hud: 'SPREAD', col: '#ff8a3d', pu: 'S' }, laser: { name: 'LASER BEAM', hud: 'LASER', col: '#5ff2ff', pu: 'L' }, pollen: { name: 'POLLEN BURST', hud: 'POLLEN', col: '#b6ff5f', pu: 'O' } };
+const WEAPON_INFO = { spread: { name: 'SPREAD SHOT', hud: 'SPREAD', col: '#ff8a3d', pu: 'S' }, laser: { name: 'LASER BEAM', hud: 'LASER', col: '#5ff2ff', pu: 'L' }, pollen: { name: 'POLLEN BURST', hud: 'POLLEN', col: '#ffc93a', pu: 'O' } };
 
 // ================= SOUND: 80s/90s drum machine + analog-style synths, all made in code =================
 // Drum sounds are modelled on the classic 808 and 909 drum machines and rendered once into short
@@ -254,6 +254,24 @@ const Snd = {
     setTimeout(() => { [src, hp, drive, dry, out, rm, rmg, crush, crg, comb, cfb, clp, cg, dl, fb, lp, wet, fl, fld, flfb, flw].forEach(n => n.disconnect()); }, (t - c.currentTime + dur + 4) * 1000);
     return t - c.currentTime;
   },
+  // Pollen charge-up: a rising, brightening hum that wobbles faster as it fills (1 second)
+  chargeStart() {
+    const c = this.ctx; if (!c || this.muted) return; this.chargeStop();
+    const t = c.currentTime, o = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), lfo = c.createOscillator(), lg = c.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(440, t + 1);
+    o2.type = 'sine'; o2.frequency.setValueAtTime(220, t); o2.frequency.exponentialRampToValueAtTime(880, t + 1);
+    f.type = 'lowpass'; f.Q.value = 8; f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(4000, t + 1);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.15);
+    lfo.frequency.setValueAtTime(6, t); lfo.frequency.linearRampToValueAtTime(24, t + 1); lg.gain.value = 0.02;
+    lfo.connect(lg); lg.connect(g.gain); o.connect(f); o2.connect(f); f.connect(g); g.connect(this.fx);
+    [o, o2, lfo].forEach(n => n.start(t));
+    this.chg = { nodes: [o, o2, lfo], g };
+  },
+  chargeStop() {
+    const h = this.chg; if (!h || !this.ctx) return; this.chg = null;
+    const t = this.ctx.currentTime; h.g.gain.cancelScheduledValues(t); h.g.gain.setTargetAtTime(0.0001, t, 0.03);
+    h.nodes.forEach(n => { try { n.stop(t + 0.2); } catch (e) {} });
+  },
   setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : 0.85; },
   gap(name, g) { const t = this.ctx.currentTime; if (this.last[name] && t - this.last[name] < g) return false; this.last[name] = t; return true; },
   // play a drum-machine sound
@@ -289,6 +307,8 @@ const Snd = {
       case 'swipe': this.noise(0.24, 0.14, 700, 8000, t, 'bandpass'); this.tone(Mus.song ? mtof(Mus.scale(7)) : 660, null, 0.14, 'triangle', 0.09, t + 0.06); this.tone(Mus.song ? mtof(Mus.scale(11)) : 990, null, 0.2, 'triangle', 0.08, t + 0.12); this.tone(220, 110, 0.18, 'sine', 0.12, t); break;
       case 'choose': [0, 2, 4, 7].forEach((d, i) => this.tone(Mus.song ? mtof(Mus.scale(7 + d)) : 523 * Math.pow(2, d / 7), null, 0.14, 'square', 0.035, t + i * 0.06)); this.noise(0.3, 0.05, 2000, 9000, t, 'bandpass'); break;
       case 'pollenFire': if (this.gap(name, 0.06)) this.tone(260, 620, 0.09, 'sine', 0.05, t); break;
+      case 'megaLaunch': this.tone(70, 35, 0.6, 'sine', 0.3, t); this.noise(0.4, 0.12, 3000, 200, t); this.tone(Mus.song ? mtof(Mus.scale(7)) : 392, null, 0.25, 'square', 0.04, t); break;
+      case 'megaPop': this.noise(0.6, 0.22, 4000, 150, t); this.tone(120, 38, 0.55, 'sine', 0.28, t); this.hit('crash', t, 0.2, this.fx); break;
       case 'pollenPop': if (this.gap(name, 0.035)) { this.noise(0.12, 0.07, 5000, 700, t, 'bandpass'); this.tone(mtof(Mus.note(1)), null, 0.14, 'triangle', 0.05, t); } break;
       case 'missile': if (this.gap(name, 0.08)) { this.hit('clave', t, 0.1, this.fx, 0.7); this.noise(0.16, 0.04, 3000, 700, t); } break;
       case 'hit': if (this.gap(name, 0.035)) this.hit('rim', t, 0.16, this.fx, r()); break;
@@ -730,9 +750,9 @@ function makeTextures(s) {
     circle(c, 20, 20, 10, 'rgba(26,0,6,0.85)', '#ff2340', 2.5, 12);
     circle(c, 20, 20, 5, '#ffc2cc');
   });
-  T('pollen', 40, 40, c => {
-    glow(c, 20, 20, 20, '182,255,95', 0.85);
-    circle(c, 20, 20, 10, 'rgba(182,255,95,0.35)', '#e9ffcc', 2, 10);
+  T('pollen', 40, 40, c => {                                         // honey-yellow orb
+    glow(c, 20, 20, 20, '255,201,58', 0.85);
+    circle(c, 20, 20, 10, 'rgba(255,201,58,0.35)', '#fff2b0', 2, 10);
     circle(c, 20, 20, 5, '#ffffff');
   });
   T('missile', 14, 26, c => { glow(c, 7, 22, 5, '255,140,60'); poly(c, [[7, 1], [11, 8], [11, 19], [7, 17], [3, 19], [3, 8]], '#ffe1b0', '#ff8a3d', 1.5, 5); });
@@ -1484,7 +1504,7 @@ class Game extends Phaser.Scene {
   shot(x, y, a, sp, key, dmg, pierce) {
     const b = this.pShots.get(); if (!b) return null;
     b.setTexture(this.wtex(key)).setPosition(x, y).setRotation(a);
-    Object.assign(b, { vx: Math.sin(a) * sp, vy: -Math.cos(a) * sp, dmg, pierce, kind: key, hits: pierce ? new Set() : null, hw: key === 'laser' ? 3 : 5, hh: key === 'laser' ? 15 : 11, ang: a, life: undefined, big: false, shards: 0, pierceLeft: 0, burstPierce: 0 });
+    Object.assign(b, { vx: Math.sin(a) * sp, vy: -Math.cos(a) * sp, dmg, pierce, kind: key, hits: pierce ? new Set() : null, hw: key === 'laser' ? 3 : 5, hh: key === 'laser' ? 15 : 11, ang: a, life: undefined, big: false, shards: 0, pierceLeft: 0, burstPierce: 0, mega: false });
     return b;
   }
   fireMain() {
@@ -1505,12 +1525,38 @@ class Game extends Phaser.Scene {
   // Focus fires fewer, bigger orbs that hit harder and burst wider, for tanks and boss parts.
   firePollen() {
     const p = this.player, L = this.power;
-    const b = this.shot(p.x, p.y - 26, 0, this.focus ? 700 : 520, 'pollen', 1 + L, false);
+    if (this.focus) return;                                        // holding still charges a mega-orb instead (updatePollenCharge)
+    const b = this.shot(p.x, p.y - 26, 0, 520, 'pollen', 1 + L, false);
     if (b) {
       const sc = POLLEN_SCALE[L - 1];                                  // the orb grows with each power level
-      b.setScale(sc); b.hw = b.hh = 18 * sc; b.shards = POLLEN_SHARDS[L - 1]; b.big = this.focus; b.burstPierce = L >= 8 ? 1 : 0;
+      b.setScale(sc); b.hw = b.hh = 18 * sc; b.shards = POLLEN_SHARDS[L - 1]; b.big = false; b.burstPierce = L >= 8 ? 1 : 0;
     }
     Snd.play('pollenFire');
+  }
+  // Pollen focus: hold still and an orb charges on the nose for 1 s (growing, brightening, rings closing in, rising hum),
+  // then launches as a mega-orb that hits up to 4x harder and bursts into about twice as many bullets.
+  // Moving away early still fires it if it was at least a third charged.
+  updatePollenCharge(dt) {
+    const p = this.player, charging = !this.dead && this.weapon === 'pollen' && this.focus;
+    const pc = this.pc || (this.pc = { t: 0, orb: null, g: this.add.graphics().setDepth(22).setBlendMode(Phaser.BlendModes.ADD) });
+    pc.g.clear();
+    if (charging) {
+      if (!pc.orb) { pc.orb = this.add.image(p.x, p.y, this.wtex('pollen')).setDepth(22).setBlendMode(Phaser.BlendModes.ADD); pc.t = 0; Snd.chargeStart(); }
+      pc.t = Math.min(1, pc.t + dt);
+      const full = POLLEN_SCALE[this.power - 1] * 2.2, sc = 0.3 + (full - 0.3) * pc.t, y = p.y - 34 - sc * 12;
+      pc.orb.setPosition(p.x, y).setScale(sc * (1 + Math.sin(this.t * 30) * 0.06 * pc.t)).setAlpha(0.6 + 0.4 * pc.t);
+      const col = this.ship.id === 'nightwasp' ? 0xff2340 : 0xffc93a;
+      for (let i = 0; i < 2; i++) { const ph = (this.t * 2.2 + i * 0.5) % 1; pc.g.lineStyle(2, col, 0.7 * ph).strokeCircle(p.x, y, 18 + 60 * (1 - ph) * (1 - pc.t * 0.5)); }   // rings closing in
+      if (pc.t >= 1) this.launchMega(1);
+    } else if (pc.orb) {
+      if (pc.t > 0.35) this.launchMega(pc.t); else { pc.orb.destroy(); pc.orb = null; pc.t = 0; Snd.chargeStop(); }
+    }
+  }
+  launchMega(k) {
+    const pc = this.pc, L = this.power, o = pc.orb;
+    const b = this.shot(o.x, o.y, 0, 600, 'pollen', (1 + L) * 4 * k, false);
+    if (b) { b.setScale(o.scaleX); b.hw = b.hh = 18 * o.scaleX; b.shards = Math.round(POLLEN_SHARDS[L - 1] * (1 + k)); b.big = false; b.mega = true; b.burstPierce = L >= 8 ? 1 : 0; }
+    o.destroy(); pc.orb = null; pc.t = 0; Snd.chargeStop(); Snd.play('megaLaunch'); this.shock(this.player.x, this.player.y - 40, 0xffffff, 0.6);
   }
   // the orb bursts where it hits: spread-shot bullets spike out from its centre and fly on to hit other enemies
   pollenBurst(b, hitEnemy) {
@@ -1522,8 +1568,10 @@ class Game extends Phaser.Scene {
       if (s && hitEnemy) s.hits = new Set([hitEnemy]);              // the bullets can't hit the enemy the orb just struck
       if (s) s.pierceLeft = b.burstPierce;
     }
-    this.shock(b.x, b.y, 0xb6ff5f, 0.4 + b.scaleX * 0.8); this.emitter(0xb6ff5f).explode(4 + Math.round(b.scaleX * 8), b.x, b.y);
-    Snd.play('pollenPop');
+    const col = this.ship && this.ship.id === 'nightwasp' ? 0xff2340 : 0xffc93a;
+    this.shock(b.x, b.y, col, 0.4 + b.scaleX * 0.8); this.emitter(col).explode(4 + Math.round(b.scaleX * 8), b.x, b.y);
+    if (b.mega) { this.shock(b.x, b.y, 0xffffff, 2.2); this.emitter(col).explode(30, b.x, b.y); this.cameras.main.shake(160, 0.007); this.flash(0.12); Snd.play('megaPop'); }
+    else Snd.play('pollenPop');
   }
 
   // ---------- living beam (the laser) ----------
@@ -2052,6 +2100,7 @@ class Game extends Phaser.Scene {
       }
     }
     this.updateBeam(dt);
+    this.updatePollenCharge(dt);
 
     // ---- player shots
     this.pShots.each(b => {
