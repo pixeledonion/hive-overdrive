@@ -254,23 +254,28 @@ const Snd = {
     setTimeout(() => { [src, hp, drive, dry, out, rm, rmg, crush, crg, comb, cfb, clp, cg, dl, fb, lp, wet, fl, fld, flfb, flw].forEach(n => n.disconnect()); }, (t - c.currentTime + dur + 4) * 1000);
     return t - c.currentTime;
   },
-  // Pollen charge-up: a rising, brightening hum that wobbles faster as it fills (1 second)
+  // Pollen charge-up: the laser beam's electric crackle (band-passed noise with random level jumps over a low tone
+  // in the song's key), getting higher and sharper as it fills, and crackling on at full charge while held
   chargeStart() {
     const c = this.ctx; if (!c || this.muted) return; this.chargeStop();
-    const t = c.currentTime, o = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), lfo = c.createOscillator(), lg = c.createGain();
-    o.type = 'sawtooth'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(440, t + 1);
-    o2.type = 'sine'; o2.frequency.setValueAtTime(220, t); o2.frequency.exponentialRampToValueAtTime(880, t + 1);
-    f.type = 'lowpass'; f.Q.value = 8; f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(4000, t + 1);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.15);
-    lfo.frequency.setValueAtTime(6, t); lfo.frequency.linearRampToValueAtTime(24, t + 1); lg.gain.value = 0.02;
-    lfo.connect(lg); lg.connect(g.gain); o.connect(f); o2.connect(f); f.connect(g); g.connect(this.fx);
-    [o, o2, lfo].forEach(n => n.start(t));
-    this.chg = { nodes: [o, o2, lfo], g };
+    const src = c.createBufferSource(), bp = c.createBiquadFilter(), cg = c.createGain(), o = c.createOscillator(), og = c.createGain(), out = c.createGain();
+    src.buffer = this.buf; src.loop = true; bp.type = 'bandpass'; bp.Q.value = 3; src.connect(bp); bp.connect(cg); cg.connect(out);
+    o.type = 'sine'; og.gain.value = 0.5; o.connect(og); og.connect(out);
+    out.gain.setValueAtTime(0.0001, c.currentTime); out.gain.exponentialRampToValueAtTime(0.06, c.currentTime + 0.08); out.connect(this.fx);
+    src.start(); o.start();
+    this.chg = { src, bp, cg, o, out };
+  },
+  chargeTick(k) {
+    const h = this.chg; if (!h) return; const t = this.ctx.currentTime;
+    h.bp.frequency.setTargetAtTime(1600 + k * 3400, t, 0.03);
+    h.cg.gain.setTargetAtTime(0.25 + Math.random() * (0.6 + k * 0.6), t, 0.008);          // random level jumps make it crackle
+    h.o.frequency.setTargetAtTime(mtof(Mus.scale(0) - 12) * (1 + k), t, 0.05);
+    h.out.gain.setTargetAtTime(0.05 + k * 0.03, t, 0.05);
   },
   chargeStop() {
     const h = this.chg; if (!h || !this.ctx) return; this.chg = null;
-    const t = this.ctx.currentTime; h.g.gain.cancelScheduledValues(t); h.g.gain.setTargetAtTime(0.0001, t, 0.03);
-    h.nodes.forEach(n => { try { n.stop(t + 0.2); } catch (e) {} });
+    const t = this.ctx.currentTime; h.out.gain.cancelScheduledValues(t); h.out.gain.setTargetAtTime(0.0001, t, 0.03);
+    [h.src, h.o].forEach(n => { try { n.stop(t + 0.2); } catch (e) {} });
   },
   setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : 0.85; },
   gap(name, g) { const t = this.ctx.currentTime; if (this.last[name] && t - this.last[name] < g) return false; this.last[name] = t; return true; },
@@ -1533,9 +1538,10 @@ class Game extends Phaser.Scene {
     }
     Snd.play('pollenFire');
   }
-  // Pollen focus: hold still and an orb charges on the nose for 1 s (growing, brightening, rings closing in, rising hum),
-  // then launches as a mega-orb that hits up to 4x harder and bursts into about twice as many bullets.
-  // Moving away early still fires it if it was at least a third charged.
+  // Pollen focus: hold still and an orb charges on the nose over 1 s (growing, brightening, rings closing in, crackling),
+  // then stays there, fully charged, for as long as you hold still. While it's out it blocks enemy bullets like a shield.
+  // Lift your finger (or move, or let go of Shift) to fire it as a mega-orb that hits up to 4x harder and bursts into
+  // about twice as many bullets. Released before a third charged, it fizzles.
   updatePollenCharge(dt) {
     const p = this.player, charging = !this.dead && this.weapon === 'pollen' && this.focus;
     const pc = this.pc || (this.pc = { t: 0, orb: null, g: this.add.graphics().setDepth(22).setBlendMode(Phaser.BlendModes.ADD) });
@@ -1546,8 +1552,11 @@ class Game extends Phaser.Scene {
       const full = POLLEN_SCALE[this.power - 1] * 2.2, sc = 0.3 + (full - 0.3) * pc.t, y = p.y - 34 - sc * 12;
       pc.orb.setPosition(p.x, y).setScale(sc * (1 + Math.sin(this.t * 30) * 0.06 * pc.t)).setAlpha(0.6 + 0.4 * pc.t);
       const col = this.ship.id === 'nightwasp' ? 0xff2340 : 0xffc93a;
-      for (let i = 0; i < 2; i++) { const ph = (this.t * 2.2 + i * 0.5) % 1; pc.g.lineStyle(2, col, 0.7 * ph).strokeCircle(p.x, y, 18 + 60 * (1 - ph) * (1 - pc.t * 0.5)); }   // rings closing in
-      if (pc.t >= 1) this.launchMega(1);
+      if (pc.t < 1) for (let i = 0; i < 2; i++) { const ph = (this.t * 2.2 + i * 0.5) % 1; pc.g.lineStyle(2, col, 0.7 * ph).strokeCircle(p.x, y, 18 + 60 * (1 - ph) * (1 - pc.t * 0.5)); }   // rings closing in
+      const r = 20 * pc.orb.scaleX + 6;                                     // shield: the orb blocks bullets that touch it
+      pc.g.lineStyle(2, col, pc.t >= 1 ? 0.55 + Math.sin(this.t * 10) * 0.2 : 0.3).strokeCircle(p.x, y, r);
+      this.eShots.each(b => { if ((b.x - p.x) ** 2 + (b.y - y) ** 2 < (r + b.r) ** 2) { this.hitFx.explode(3, b.x, b.y); this.eShots.kill(b); if (Snd.ctx && Snd.gap('orbBlock', 0.05)) Snd.tone(900, 1500, 0.06, 'triangle', 0.04, Snd.ctx.currentTime); } });
+      Snd.chargeTick(pc.t);
     } else if (pc.orb) {
       if (pc.t > 0.35) this.launchMega(pc.t); else { pc.orb.destroy(); pc.orb = null; pc.t = 0; Snd.chargeStop(); }
     }
