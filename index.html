@@ -776,22 +776,21 @@ function makeTextures(s) {
   T('ship', 56, 64, c => ship(c, 1));
   T('shipMini', 24, 28, c => ship(c, 0.42));
   // In each ship's art, k = how far its wings open in focus (0 normal, 1 fully open).
-  // Hornet No. 01: swept delta with forward canards, "Lava" colours. In focus its wings spread wider.
+  // Hornet No. 01: swept delta with forward canards, "Lava" colours. In focus only its yellow wingtip fins grow, out to the sides.
   const hornetArt = (c, k) => {
     const gr = (x0, y0, x1, y1, st) => { const g = c.createLinearGradient(x0, y0, x1, y1); st.forEach((col, i) => g.addColorStop(i / (st.length - 1), col)); return g; };
     const hull = [[28, 1], [32, 12], [34, 22], [52, 36], [55, 47], [45, 50], [38, 47], [36, 59], [20, 59], [18, 47], [11, 50], [1, 47], [4, 36], [22, 22], [24, 12]];
-    c.save(); c.translate(28, 0); c.scale(1 + 0.14 * k, 1); c.translate(-28, 0);   // the wings (and everything on them) spread sideways
     poly(c, hull.map(([x, y]) => [x, y + 1.5]), 'rgba(0,0,0,0.45)');
     poly(c, hull, gr(0, 0, 0, 60, ['#ff9a6a', '#ff4a1c', '#7a1408']), '#ff4a1c', 1.6, 7);
     clip(c, hull, () => [[[4, 40], [22, 30], [22, 34], [6, 44]], [[2, 45], [21, 37], [21, 40], [3, 48]]].forEach(ch => both(c, ch, 'rgba(30,20,20,0.9)')));
-    both(c, [[22, 24], [9, 33], [10, 36], [23, 29]], 'rgba(255,200,120,' + (0.3 + 0.2 * k) + ')');
-    both(c, [[1, 47], [0, 53], [6, 51], [11, 50]], '#ffb020', '#0a0a0c', 0.5, 0);
+    both(c, [[22, 24], [9, 33], [10, 36], [23, 29]], 'rgba(255,200,120,0.3)');
+    const fin = [[1, 47], [0, 53], [6, 51], [11, 50]].map(([x, y]) => [11 + (x - 11) * (1 + 0.6 * k), 50 + (y - 50) * (1 + 0.6 * k)]);   // yellow fins grow outwards in focus
+    both(c, fin, '#ffb020', '#0a0a0c', 0.5, 0);
     [[[22, 22], [9, 32]], [[18, 47], [13, 41]]].forEach(l => { ln(c, l, 'rgba(40,10,4,0.6)'); ln(c, l.map(([x, y]) => [56 - x, y]), 'rgba(40,10,4,0.6)'); });
     num(c, '01', 14.5, 42, 5.5, '#ffe0a0', -0.5); num(c, '01', 41.5, 42, 5.5, '#ffe0a0', 0.5);
-    c.restore();
     poly(c, [[28, 3], [31, 13], [32, 44], [30, 57], [26, 57], [24, 44], [25, 13]], gr(24, 0, 32, 0, ['#1a1a20', '#4a4a56', '#1a1a20']), '#0a0a0c', 0.7, 0);
     ln(c, [[28, 4], [28, 14]], '#ffb020', 1); ln(c, [[24, 30], [24, 46]], 'rgba(40,10,4,0.6)'); ln(c, [[32, 30], [32, 46]], 'rgba(40,10,4,0.6)');
-    both(c, [[23, 13], [14 - 3 * k, 19 - 2 * k], [15 - 3 * k, 21 - 2 * k], [24, 17]], '#1a1a20', '#ff4a1c', 0.6, 0);   // canards flare forward
+    both(c, [[23, 13], [14, 19], [15, 21], [24, 17]], '#1a1a20', '#ff4a1c', 0.6, 0);
     canopy(c, 28, 24, 3.2, 7, '#ff7a3d');
     nozzle(c, 21.5, 55, 5, 5, '255,90,30'); nozzle(c, 29.5, 55, 5, 5, '255,90,30');
   };
@@ -2073,12 +2072,12 @@ class Game extends Phaser.Scene {
       this.core.setVisible(this.focus).setPosition(p.x, p.y + 2).setScale(0.8 + Math.sin(this.t * 14) * 0.15);
       if (this.pGlow) {                                                    // soft glow normally, back to full strength in focus
         this.pGlow.color = this.baseGlow;
-        this.pGlow.outerStrength += ((this.focus ? 2.6 : 1.4) - this.pGlow.outerStrength) * Math.min(1, dt * 10);
+        this.pGlow.outerStrength += ((this.focus ? 2.4 : 1.4) - this.pGlow.outerStrength) * Math.min(1, dt * 14);
       }
       if (this.focus && !this.wasFocus) Snd.play('focusOn');              // a very quiet, soft charge as focus starts
       this.wasFocus = this.focus;
       {                                                                   // every ship's wings open in focus
-        this.wingOpen = Phaser.Math.Clamp((this.wingOpen || 0) + (this.focus ? 1 : -1) * dt * 6, 0, 1);
+        this.wingOpen = Phaser.Math.Clamp((this.wingOpen || 0) + (this.focus ? 1 : -1) * dt * 8.4, 0, 1);
         const fr = Math.round(this.wingOpen * 3), key = 'ship_' + this.ship.id + (fr ? '_o' + fr : '');
         if (p.texture.key !== key && this.textures.exists(key)) p.setTexture(key);
       }
