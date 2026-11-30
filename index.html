@@ -721,9 +721,9 @@ function makeTextures(s) {
   const mirror = (pts, w) => pts.map(p => [w - p[0], p[1]]);
 
   T('spark', 16, 16, c => glow(c, 8, 8, 8, '255,255,255'));
-  T('bolt', 12, 28, c => { c.shadowColor = '#b6ff5f'; c.shadowBlur = 9; c.fillStyle = '#d8ff8a'; c.fillRect(4, 3, 4, 22); });                 // friendly fire is green
-  T('laser', 10, 38, c => { c.shadowColor = '#b6ff5f'; c.shadowBlur = 9; c.fillStyle = '#d8ff8a'; c.fillRect(3, 3, 4, 32); });
-  T('tracer', 8, 22, c => { c.shadowColor = '#b6ff5f'; c.shadowBlur = 7; c.fillStyle = '#d8ff8a'; c.fillRect(3, 2, 2, 18); });
+  T('bolt', 12, 28, c => { c.shadowColor = '#b6ff5f'; c.shadowBlur = 9; c.fillStyle = '#16c60c'; c.fillRect(2.5, 1.5, 7, 25); c.shadowBlur = 0; c.fillStyle = '#d8ff8a'; c.fillRect(4, 3, 4, 22); });                 // friendly fire is green
+  T('laser', 10, 38, c => { c.shadowColor = '#b6ff5f'; c.shadowBlur = 9; c.fillStyle = '#16c60c'; c.fillRect(1.5, 1.5, 7, 35); c.shadowBlur = 0; c.fillStyle = '#d8ff8a'; c.fillRect(3, 3, 4, 32); });
+  T('tracer', 8, 22, c => { c.shadowColor = '#b6ff5f'; c.shadowBlur = 7; c.fillStyle = '#16c60c'; c.fillRect(1.5, 0.5, 5, 21); c.shadowBlur = 0; c.fillStyle = '#d8ff8a'; c.fillRect(3, 2, 2, 18); });
   // Nightwasp's weapons: dark outline, light pink-red core and a neon-red glow
   T('boltR', 12, 28, c => { c.shadowColor = '#ff2340'; c.shadowBlur = 8; c.fillStyle = '#1a0006'; c.fillRect(3, 2, 6, 24); c.shadowBlur = 4; c.fillStyle = '#ffc2cc'; c.fillRect(4.5, 4, 3, 20); });
   T('laserR', 10, 38, c => { c.shadowColor = '#ff2340'; c.shadowBlur = 8; c.fillStyle = '#1a0006'; c.fillRect(2, 2, 6, 34); c.shadowBlur = 4; c.fillStyle = '#ffd6dc'; c.fillRect(3.5, 4, 3, 30); });
@@ -735,16 +735,17 @@ function makeTextures(s) {
   });
   T('pollen', 40, 40, c => {                                         // honey-yellow orb
     glow(c, 20, 20, 20, '182,255,95', 0.9);
+    circle(c, 20, 20, 12, null, '#16c60c', 3, 6);                                  // strong green border
     circle(c, 20, 20, 10, 'rgba(182,255,95,0.45)', '#d8ff8a', 2, 10);
     circle(c, 20, 20, 5, '#ffffff');
   });
-  T('missile', 14, 26, c => { glow(c, 7, 22, 5, '182,255,95'); poly(c, [[7, 1], [11, 8], [11, 19], [7, 17], [3, 19], [3, 8]], '#d8ff8a', '#b6ff5f', 1.5, 5); });
+  T('missile', 14, 26, c => { glow(c, 7, 22, 5, '182,255,95'); poly(c, [[7, 1], [11, 8], [11, 19], [7, 17], [3, 19], [3, 8]], '#d8ff8a', '#16c60c', 2.2, 5); });
   const orb = (k, rgb) => T(k, 22, 22, c => { glow(c, 11, 11, 11, rgb, 0.95); circle(c, 11, 11, 3.6, '#ffffff'); });
   orb('orbP', '255,95,210'); orb('orbY', '255,214,90'); orb('orbB', '110,170,255');
   T('needle', 12, 26, c => { c.shadowColor = '#ff5fd2'; c.shadowBlur = 8; path(c, [[6, 1], [9, 13], [6, 25], [3, 13]]); c.fillStyle = '#ffe0f6'; c.fill(); });
   T('gem', 18, 22, c => {
     const g = c.createLinearGradient(0, 0, 0, 22); g.addColorStop(0, '#f0ffd0'); g.addColorStop(1, '#5f9f1c');   // green crystals
-    poly(c, [[9, 2], [16, 9], [9, 20], [2, 9]], g, '#d8ff8a', 1.5, 8);
+    poly(c, [[9, 2], [16, 9], [9, 20], [2, 9]], g, '#16c60c', 2.4, 8);
   });
   for (const k in PU) T('pu_' + k, 44, 44, c => {
     glow(c, 22, 22, 22, PU[k].rgb, 0.55);
@@ -1281,7 +1282,7 @@ class Game extends Phaser.Scene {
     if (d.weapon === 'laser') {
       const w = BEAM_W[L - 1] * (1 + Math.sin(this.t * 190) * 0.1), y0 = -64, y1 = -222;
       const gc = FRIENDLY_GREEN ? 0xb6ff5f : red ? 0xff2340 : 0x5ff2ff, cc = FRIENDLY_GREEN ? 0xd8ff8a : red ? 0xffc8d0 : 0xc8fbff;
-      const beam = (x, ww) => { d.g.lineStyle(ww * 2.5, gc, 0.22).lineBetween(x, y0, x, y1); d.g.lineStyle(ww, cc, 0.85).lineBetween(x, y0, x, y1); d.g.lineStyle(2, 0xffffff, 1).lineBetween(x, y0, x, y1); };
+      const beam = (x, ww) => { d.g.lineStyle(ww * 2.5, gc, 0.22).lineBetween(x, y0, x, y1); if (FRIENDLY_GREEN) d.g.lineStyle(ww + 5, 0x16c60c, 1).lineBetween(x, y0, x, y1); d.g.lineStyle(ww, cc, 0.85).lineBetween(x, y0, x, y1); d.g.lineStyle(2, 0xffffff, 1).lineBetween(x, y0, x, y1); };
       beam(0, w); if (L >= 8) { beam(-30, 5); beam(30, 5); }
       d.g.fillStyle(gc, 0.35).fillCircle(0, y0, w * 1.4); d.g.fillStyle(0xffffff, 0.9).fillCircle(0, y0, w * 0.6);
     }
@@ -1658,6 +1659,7 @@ class Game extends Phaser.Scene {
     let glowC = nw ? (hot ? 0xff004c : 0xff2340) : hot ? 0xb48cff : 0x5ff2ff, coreC = nw ? (hot ? 0xffffff : 0xffc8d0) : hot ? 0xf1e6ff : 0xc8fbff;
     if (FRIENDLY_GREEN) { glowC = hot ? 0x7dff2a : 0xb6ff5f; coreC = hot ? 0xf0ffd0 : 0xd8ff8a; }   // lime beam; brighter lance in focus
     g.lineStyle(ww * 2.5, glowC, 0.22).strokePoints(pts);
+    if (FRIENDLY_GREEN) g.lineStyle(ww + 5, 0x16c60c, 1).strokePoints(pts);   // strong green border
     g.lineStyle(ww, coreC, 0.85).strokePoints(pts);
     g.lineStyle(2, 0xffffff, 1).strokePoints(pts);
     g.fillStyle(glowC, 0.35).fillCircle(pts[0].x, pts[0].y, ww * 1.4);                  // flare at the nose
@@ -1667,7 +1669,7 @@ class Game extends Phaser.Scene {
     if (end > -10) g.fillStyle(0xffffff, 0.8).fillCircle(last.x, last.y, ww * 0.8 + 3);  // splash where armour stops it
     for (const sd of b.side || []) {
       const sp = [{ x: sd.x, y: b.y0 + 6 }, { x: sd.x, y: sd.end }];
-      g.lineStyle(16, glowC, 0.2).strokePoints(sp); g.lineStyle(5, coreC, 0.85).strokePoints(sp); g.lineStyle(1.5, 0xffffff, 1).strokePoints(sp);
+      g.lineStyle(16, glowC, 0.2).strokePoints(sp); if (FRIENDLY_GREEN) g.lineStyle(9, 0x16c60c, 1).strokePoints(sp); g.lineStyle(5, coreC, 0.85).strokePoints(sp); g.lineStyle(1.5, 0xffffff, 1).strokePoints(sp);
     }
     if (Math.random() < 0.5) { const y = rand(Math.max(end, 0), b.y0); this.hitFx.explode(1, this.beamX(y), y); }
   }
