@@ -317,6 +317,22 @@ const Snd = {
     g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
     o.connect(g); g.connect(dest); o.start(t); o.stop(t + d + 0.02);
   },
+  // Swipe sound: a soft two-note synth pluck (detuned saws through a closing filter) into an echo that fades away,
+  // each repeat a little darker. No drum or noise layer.
+  swipeSynth(t) {
+    const c = this.ctx, out = c.createGain(), dl = c.createDelay(1), fb = c.createGain(), damp = c.createBiquadFilter(), wet = c.createGain();
+    out.gain.value = 1; dl.delayTime.value = 0.14; fb.gain.value = 0.5; damp.type = 'lowpass'; damp.frequency.value = 2400; wet.gain.value = 0.55;
+    out.connect(this.fx); out.connect(dl); dl.connect(damp); damp.connect(fb); fb.connect(dl); damp.connect(wet); wet.connect(this.fx);
+    const notes = Mus.song ? [mtof(Mus.scale(14)), mtof(Mus.scale(18))] : [784, 1175], nodes = [];
+    notes.forEach((f, i) => {
+      const t0 = t + i * 0.07, fl = c.createBiquadFilter(), g = c.createGain();
+      fl.type = 'lowpass'; fl.Q.value = 5; fl.frequency.setValueAtTime(4200, t0); fl.frequency.exponentialRampToValueAtTime(700, t0 + 0.3);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.06, t0 + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.32);
+      [-8, 8].forEach(cents => { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = cents; o.connect(fl); o.start(t0); o.stop(t0 + 0.35); nodes.push(o); });
+      fl.connect(g); g.connect(out); nodes.push(fl, g);
+    });
+    setTimeout(() => [...nodes, out, dl, fb, damp, wet].forEach(n => n.disconnect()), (t - c.currentTime + 2.5) * 1000);   // after the echoes have faded
+  },
   noise(d, v, f1, f2, t, type = 'lowpass', dest = this.fx) {
     const c = this.ctx, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
     s.buffer = this.buf; s.loop = true; fl.type = type;
@@ -332,7 +348,7 @@ const Snd = {
     switch (name) {
       case 'shoot': if (this.gap(name, 0.06)) this.hit('ch' + K, t, 0.07, this.fx, 1.5); break;
       case 'laser': if (this.gap(name, 0.06)) this.tone(2400, 1700, 0.05, 'sawtooth', 0.008, t); break;
-      case 'swipe': this.noise(0.24, 0.14, 700, 8000, t, 'bandpass'); this.tone(Mus.song ? mtof(Mus.scale(7)) : 660, null, 0.14, 'triangle', 0.09, t + 0.06); this.tone(Mus.song ? mtof(Mus.scale(11)) : 990, null, 0.2, 'triangle', 0.08, t + 0.12); this.tone(220, 110, 0.18, 'sine', 0.12, t); break;
+      case 'swipe': if (this.gap(name, 0.05)) this.swipeSynth(t); break;   // ship cards and how-to pages
       case 'choose': [0, 2, 4, 7].forEach((d, i) => this.tone(Mus.song ? mtof(Mus.scale(7 + d)) : 523 * Math.pow(2, d / 7), null, 0.14, 'square', 0.035, t + i * 0.06)); this.noise(0.3, 0.05, 2000, 9000, t, 'bandpass'); break;
       case 'focusOn': if (this.gap(name, 0.25)) { this.tone(320, 760, 0.28, 'sine', 0.018, t); this.tone(640, 1520, 0.22, 'triangle', 0.006, t + 0.04); } break;
       case 'pollenFire': if (this.gap(name, 0.06)) this.tone(260, 620, 0.09, 'sine', 0.05, t); break;
@@ -1288,14 +1304,15 @@ class Game extends Phaser.Scene {
     this.tweens.add({ targets: img, y: -120, duration: 1000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     k.add(this.add.text(0, 22, sh.name, st(38, sh.col)).setOrigin(0.5));
     k.add(this.add.text(0, 58, sh.blurb, st(15, '#8a83b8')).setOrigin(0.5));
+    // what the ship flies with: its main weapon and its upgrade ability (bought in the hangar)
     const lines = sh.allMax
-      ? [[`Starts with ${wi.name}`, '#ece8ff'], ['ALL weapons power up to LV 8', '#ffd166'], ['Secret: beat every level to earn it', '#a49dcc'], [`Shop ability: ${sh.sub}`, sh.col]]
-      : [[`Starts with ${wi.name}`, '#ece8ff'], [`${wi.name} powers up to LV 8`, '#ffd166'], ['Other weapons up to LV 5', '#a49dcc'], [`Shop ability: ${sh.sub}`, sh.col]];
-    k.texts = lines.map(([t, cl], j) => { const tx = this.add.text(0, 100 + j * 30, t, st(18, cl)).setOrigin(0.5); k.add(tx); return tx; });
+      ? [['MAIN WEAPONS', '#8a83b8', 14], ['SPREAD, LASER AND POLLEN', '#ece8ff', 20], ['UPGRADE ABILITY', '#8a83b8', 14], [sh.sub, sh.col, 20]]
+      : [['MAIN WEAPON', '#8a83b8', 14], [wi.name, '#ece8ff', 22], ['UPGRADE ABILITY', '#8a83b8', 14], [sh.sub, sh.col, 22]];
+    k.texts = lines.map(([t, cl, sz], j) => { const tx = this.add.text(0, [96, 122, 162, 188][j], t, st(sz, cl)).setOrigin(0.5); k.add(tx); return tx; });
     if (sh.secret && !this.secretUnlocked()) {                              // locked: a dark silhouette and a hint
       img.setTintFill(0x1a1a22);
       k.list.forEach(o => { if (o.type === 'Text' && o.text === sh.name) o.setText('? ? ?'); else if (o.type === 'Text' && o.text === sh.blurb) o.setText('A secret ship'); });
-      k.texts.forEach((tx, j) => tx.setText(['', 'Beat every level to unlock', '', ''][j]).setColor('#a49dcc'));
+      k.texts.forEach((tx, j) => tx.setText(['', 'Beat every level to unlock', '', ''][j]).setColor('#a49dcc').setFontSize(20));
     }
     return k;
   }
@@ -1303,7 +1320,7 @@ class Game extends Phaser.Scene {
   layoutCards(anim, dir = 0) {
     this.cards.forEach((k, i) => {
       const n = SHIPS.length, rel = ((i - this.shipSel + 1 + n) % n) - 1;     // -1 left, 0 in focus, 1 right, 2 hidden behind
-      const tx = W / 2 + (rel === 2 ? 0 : rel * 330), ts = rel === 2 ? 0.5 : rel ? 0.7 : 1, ta = rel === 2 ? 0 : rel ? 0.2 : 1;
+      const tx = W / 2 + (rel === 2 ? 0 : rel * 255), ts = rel === 2 ? 0.5 : rel ? 0.72 : 1, ta = rel === 2 ? 0 : rel ? 0.6 : 1;   // side cards peek in from the edges
       this.tweens.killTweensOf(k);
       if (anim && Math.abs(tx - k.x) > 400) k.x = tx + dir * 200;           // a card wrapping round slides in from the far side
       if (anim) this.tweens.add({ targets: k, x: tx, scale: ts, alpha: ta, duration: 260, ease: 'Cubic.easeOut' });

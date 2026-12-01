@@ -102,6 +102,7 @@ Built and play-tested on the `test/ship-select` branch, then merged. The previou
 **Start screen**
 - A carousel of ship cards: the ship in focus in front, the others faded to its left and right. Swipe, tap a side card or use the arrow keys to browse; each move plays a whoosh and chime and flashes the new card.
 - After 2 seconds on a card, a demo shows the ship at game size firing its main weapon at level 1, 4, then 8.
+- Cards show only the ship's main weapon and its upgrade ability. Side cards peek in from the edges (60% visible) so players can see there is more to swipe. The swipe sound is a soft two-note synth pluck with a fading echo (no drum).
 - Tap the card in focus (or Enter) to choose that ship, then pick EASY (default) or HARD, stacked. The start-level picker was removed; games start at level 1.
 
 **Ships** (original designs, drawn in code with racer-style detail: layered panels, stripes, numbers, canopies, engine nozzles)
