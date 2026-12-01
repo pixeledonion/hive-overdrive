@@ -1,0 +1,11 @@
+# Netlify settings: publish only the game file (not the notes, docs or prototypes in this repository).
+[build]
+  command = "rm -rf dist && mkdir dist && cp index.html dist/"
+  publish = "dist"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    Cache-Control = "public, max-age=0, must-revalidate"
