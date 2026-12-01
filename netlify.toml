@@ -1,7 +1,11 @@
-# Netlify settings: publish only the game file (not the notes, docs or prototypes in this repository).
+# Netlify settings: build the public web version and publish only that (not the notes, docs or prototypes).
+# tools/build-web.js obfuscates the game code and locks it to the site's domain; index.html in the repo stays readable.
 [build]
-  command = "rm -rf dist && mkdir dist && cp index.html dist/"
+  command = "npm run build"
   publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
 
 [[headers]]
   for = "/*"

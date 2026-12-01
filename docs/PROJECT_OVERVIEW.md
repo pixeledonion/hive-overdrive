@@ -142,6 +142,8 @@ Done so far:
 - **First-game hints:** four short hints during the first game (fly, auto-fire, focus, nova bomb); can be switched back on in Settings.
 - **Continue:** the run is saved at every hangar; the menu shows CONTINUE (level and ship) and resumes at that hangar. Game over clears it.
 
+- **Web version on Netlify:** https://hive-overdrive.netlify.app/ builds from `release/1.0`. Only the game is published. The game code is obfuscated (scrambled) and locked to that address, so a saved copy or a copy on another website shows a blank page; the repo keeps the readable `index.html`. Phaser stays as it is (open source). This makes copying hard, not impossible. Before the paid launch, the plan is to turn the web version into a demo.
+
 Still to do for 1.0: owner's name in the credits, app packaging (Capacitor), haptics, Android back button, safe-area check on notched phones, icons, screenshots and store listings.
 
 ## Decisions and recommendations so far

@@ -1,0 +1,11 @@
+{
+  "name": "hive-overdrive",
+  "private": true,
+  "description": "Hive Overdrive web build (the game itself is index.html)",
+  "scripts": {
+    "build": "node tools/build-web.js"
+  },
+  "devDependencies": {
+    "javascript-obfuscator": "5.10.1"
+  }
+}
