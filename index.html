@@ -484,6 +484,22 @@ function makeSong(level) {
 // The hangar (shop) gets a slow, calm groove
 function hangarSong(level) { const s = makeSong(level + 1); return { ...s, next: null, bpm: 100, kit: '808', lead: 'stab', groove: 'four', bass: 'offbeat', tune: false, gateToo: false, hangar: true, name: 'Hangar' }; }
 
+// Title screen theme: a melodic retro-arcade loop on the same drum machine and synths as the levels
+// (808 kick and snare, 909 hi-hats, offbeat bass, arpeggio, pads and a plucked melody), looping for as long as the menus are up.
+function titleSong() {
+  return { ...makeSong(2), next: null, title: true, name: 'Hive Overdrive', style: 'Title Theme', bpm: 112, kit: '808', hatKit: '909',
+    root: 33, scale: SCALES.dorian, scaleName: 'dorian', prog: [0, 5, 3, 4], groove: 'four', bass: 'offbeat', lead: 'pluck', tune: true, gateToo: false, kickRate: 1 };
+}
+function titlePlan() {
+  const P = [], add = (n, sec, f) => { for (let i = 0; i < n; i++) P.push({ sec, i, n, ...f(i) }); };
+  add(4, 'intro', i => ({ pad: true, arp: 1, melody: i >= 2 }));
+  add(8, 'build', i => ({ kick: 1, hat: 1, bass: 1, arp: 1, pad: true, melody: true, riser: i === 4 ? 4 : 0, roll: i >= 6 ? i - 5 : 0, btd: i >= 6 ? 8 - i : 0 }));
+  add(16, 'drop', i => ({ kick: 1, hat: 2, clap: true, perc: true, bass: 2, arp: 2, lead: true, pad: true, crash: i % 8 === 0 }));
+  add(4, 'break', i => ({ pad: true, melody: true, arp: 1 }));
+  return P;
+}
+const TITLE_PLAN = titlePlan();
+
 // A 60-bar level track (about 2 minutes) in 4/8-bar blocks, which then runs into the boss track
 function normalPlan() {
   const P = [];
@@ -527,6 +543,7 @@ const Mus = {
   push(e) { let i = this.q.length; while (i > 0 && this.q[i - 1].t > e.t) i--; this.q.splice(i, 0, e); },
   bar(i) {
     const s = this.song;
+    if (s.title) return TITLE_PLAN[i % TITLE_PLAN.length];   // the title theme loops
     if (s.hangar) return { sec: 'hangar', i: i % 8, n: 8, kick: i % 8 >= 4 ? 1 : 0, hat: 1, pad: true, melody: true, perc: true };
     if (!s.isBoss) return i < NORMAL_PLAN.length ? NORMAL_PLAN[i] : { sec: 'end' };
     // boss track: intro, warning build, then a fight loop that follows the boss's phase, then an outro
@@ -566,14 +583,15 @@ const Mus = {
     const kickHit = amb ? s === 0 && bi % 2 === 0 : G === 'four' ? s % 4 === 0 : song.kicks.includes(s);
     if (B.kick && kickHit && !pre) { Snd.hit('k' + K, t, amb ? 0.55 : K === '808' ? 0.95 : 0.9, C, song.kickRate); if (!amb) this.pump(t); }
     if (B.peak && song.isBoss && G === 'four' && s % 4 === 2) Snd.hit('k909', t, 0.3, C, 1.4);
+    const HK = song.hatKit || K;
     if (B.hat) {
       if (amb) { if (s % 8 === 4) Snd.hit('ride', t, 0.07, C, 1, 0.4); }
       else if (G === 'breaks') {
-        if (s === 14 && B.hat >= 2) Snd.hit('oh' + K, t, 0.26, C);
-        else if (s % 2 === 0 || B.hat >= 3) Snd.hit('ch' + K, t, s % 4 === 0 ? 0.18 : s % 2 ? 0.09 : 0.13, C);
+        if (s === 14 && B.hat >= 2) Snd.hit('oh' + HK, t, 0.26, C);
+        else if (s % 2 === 0 || B.hat >= 3) Snd.hit('ch' + HK, t, s % 4 === 0 ? 0.18 : s % 2 ? 0.09 : 0.13, C);
       } else {
-        if (s % 4 === 2) Snd.hit(B.hat >= 2 ? 'oh' + K : 'ch' + K, t, B.hat >= 2 ? 0.32 : 0.28, C);
-        else if (B.hat >= 3 || s % 2 === 0) Snd.hit('ch' + K, t, s % 4 === 0 ? 0.16 : B.hat >= 3 ? (s % 2 ? 0.1 : 0.18) : 0.14, C);
+        if (s % 4 === 2) Snd.hit(B.hat >= 2 ? 'oh' + HK : 'ch' + HK, t, B.hat >= 2 ? 0.32 : 0.28, C);
+        else if (B.hat >= 3 || s % 2 === 0) Snd.hit('ch' + HK, t, s % 4 === 0 ? 0.16 : B.hat >= 3 ? (s % 2 ? 0.1 : 0.18) : 0.14, C);
       }
     }
     if (B.clap && !pre && !amb) {
@@ -1164,6 +1182,7 @@ class Game extends Phaser.Scene {
       else if (k === 'b' || k === 'x') this.bomb();
       else if (k === ' ' || k === 'enter') { if (this.state === 'shop') this.closeShop(); else this.primaryAction(); }
     });
+    this.input.on('pointerdown', () => this.titleMusic()); this.input.keyboard.on('keydown', () => this.titleMusic());   // sound may only start after a tap
     this.input.on('pointerdown', p => {
       if (this.panel) { this.panelSwipe = { x: p.x, y: p.y }; if (this.panel.scroll) this.panel.scroll.held = true; this.panelHit = this.hitButton(p); return; }
       if (this.state === 'title') this.swipe = { x: p.x, y: p.y };
@@ -1645,6 +1664,10 @@ class Game extends Phaser.Scene {
     if (this.paused) { this.paused = false; this.pauseUI.setVisible(false); Mus.paused = false; if (Snd.ctx && !Snd.bg) Snd.ctx.resume(); }
     this.goTitle();
   }
+  titleMusic() {
+    if (this.state !== 'title' || this.titleMusicStarting || (Mus.on && Mus.song && Mus.song.title)) return;
+    this.titleMusicStarting = true; Mus.start(titleSong()).then(() => { this.titleMusicStarting = false; });
+  }
   // back to the main menu from a game: clear the field, stop the music and show the menu
   goTitle() {
     Mus.stop(); this.state = 'title'; this.dead = false; this.boss = null; this.focus = false; this.drag = null;
@@ -1655,7 +1678,7 @@ class Game extends Phaser.Scene {
     this.bossBar.clear(); this.progBar.clear(); this.stingRing.clear();
     this.player.setVisible(false); this.thrust.stop(); this.bubble.setVisible(false); this.core.setVisible(false);
     this.overUI.setVisible(false); this.hudC.setVisible(false); this.titleUI.setVisible(true);
-    this.backToMenu();
+    this.backToMenu(); this.titleMusic();
   }
   backToShips() {
     if (this.titleStep !== 'diff') return;

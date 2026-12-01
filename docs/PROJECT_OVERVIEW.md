@@ -147,6 +147,8 @@ Done so far:
 
 - **App icon:** the Hornet inside a neon pink hive hexagon with mint shots, made from the game's own art (`icons/`, 1024 px master for the stores). Adding the web version to a Home Screen uses it.
 
+- **Title theme:** a melodic retro-arcade loop (112 BPM, D dorian, 808 kick and snare, 909 hats, offbeat bass, arpeggio, pads, plucked melody; about 69 seconds: intro, build, drop, breakdown) plays on the menus. It starts on the first tap (phones block sound until then) and returns when you go back to the menu.
+
 Still to do for 1.0: app packaging (Capacitor), haptics, Android back button, safe-area check on notched phones, icons, screenshots and store listings.
 
 ## Decisions and recommendations so far
