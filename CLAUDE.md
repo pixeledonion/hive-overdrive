@@ -14,6 +14,7 @@ Read `docs/PROJECT_OVERVIEW.md` at the start of a session. It covers what's been
 
 ## How to work
 
+- **Branches:** day-to-day work goes on `dev` and is tested on the Claude test link (artifact https://claude.ai/artifact/KCTwQedyaGJKM82tx99jKV). Netlify publishes every push to `release/1.0`, so merge `dev` into `release/1.0` and push only when the user says to deploy.
 - Build on the existing `index.html` rather than starting over, unless asked for something new.
 - Keep everything original: own names, art, characters and music. Don't recreate existing games or use their names or trademarks.
 - Keep the single-file approach unless we decide to change it.
