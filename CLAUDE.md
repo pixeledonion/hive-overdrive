@@ -6,7 +6,7 @@ Read `docs/PROJECT_OVERVIEW.md` at the start of a session. It covers what's been
 
 ## Files
 
-- `index.html`: the game. One self-contained file: Phaser 3.80.1 from cdnjs, art drawn in code at startup, sound synthesized with the Web Audio API. No asset files.
+- `index.html`: the game. One self-contained file that works offline: Phaser 3.80.1 (minified, MIT) and the Oxanium font (base64 woff2, OFL) are embedded in it, art is drawn in code at startup, sound is synthesized with the Web Audio API. No asset files. The embedded Phaser sits on one very long line near the top: search or read by line offset rather than reading the whole file. Add `?dev=1` to the URL for developer mode (level skip, secret ship, debug hooks).
 - `prototypes/hive-descent.html`: the first, classic-style prototype (plain JS canvas). Kept for reference.
 - `docs/PROJECT_OVERVIEW.md`: project history, decisions and backlog.
 
@@ -22,4 +22,4 @@ Read `docs/PROJECT_OVERVIEW.md` at the start of a session. It covers what's been
 
 ## Testing note
 
-In cloud sessions, cdnjs may be blocked. Install `phaser@3.80.1` from npm into a scratch folder and route the cdnjs URL to that copy in Playwright.
+The game needs no network: open `index.html` directly in Playwright. For tests that need the game object, copy it to a scratch file with `sed 's/const boot = () => new Phaser.Game({/const boot = () => window.hiveGame = new Phaser.Game({/'`. Block all network requests in the offline check to prove nothing loads from the internet.

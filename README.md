@@ -11,7 +11,7 @@ Open `index.html` in a browser, or play the hosted version on GitHub Pages.
 
 ## Tech
 
-One self-contained HTML file. Phaser loads from cdnjs. All art is drawn in code at startup and all sound is synthesized with the Web Audio API, so there are no asset files.
+One self-contained HTML file that works offline: the Phaser engine (MIT) and the Oxanium font (SIL OFL 1.1) are embedded in it. All art is drawn in code at startup and all sound is synthesized with the Web Audio API, so there are no asset files.
 
 ## Credits
 

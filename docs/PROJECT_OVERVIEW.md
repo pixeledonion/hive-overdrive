@@ -19,7 +19,7 @@ Build original, modern arcade shooter games with fluid controls, ship upgrades, 
 - File: `game/hive-descent.html`
 
 ### 2. Hive Overdrive (main game)
-- A neon vertical shooter built with the Phaser 3 game framework (version 3.80.1, loaded from cdnjs).
+- A neon vertical shooter built with the Phaser 3 game framework (version 3.80.1, embedded in the file so the game works offline).
 - Playable link (private until shared): https://claude.ai/artifact/3fmC36UhpN5zYuhV7o1Bxa
 - File: `game/hive-overdrive.html` (about 950 lines, self-contained, no asset files)
 
