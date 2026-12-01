@@ -137,8 +137,12 @@ Done so far:
 - **Pause menu:** resume, how to play, settings, quit to menu. **Game over:** retry and menu; shows HARD correctly.
 - **How to play:** nine short pages with art. **Credits:** game by the owner, made with Claude (Anthropic), Phaser, Oxanium, the Piper/LibriTTS voice credit, and a licences page with the full MIT and OFL texts.
 - Shop text now says "crystals" instead of "gems".
+- **Story intro:** four tap-through screens shown on first launch (SKIP to leave), replayable from STORY on the menu.
+- **Ending:** beating the level 12 boss shows the ending (the Hive goes dark, light returns, the Nightwasp reveal the first time), then THANKS FOR PLAYING with KEEP FLYING (on to level 13), CREDITS and MENU.
+- **First-game hints:** four short hints during the first game (fly, auto-fire, focus, nova bomb); can be switched back on in Settings.
+- **Continue:** the run is saved at every hangar; the menu shows CONTINUE (level and ship) and resumes at that hangar. Game over clears it.
 
-Still to do for 1.0: owner's name in the credits, story intro, ending after level 12, first-run hints, saving a run in progress, app packaging (Capacitor), icons, screenshots and store listings.
+Still to do for 1.0: owner's name in the credits, app packaging (Capacitor), haptics, Android back button, safe-area check on notched phones, icons, screenshots and store listings.
 
 ## Decisions and recommendations so far
 

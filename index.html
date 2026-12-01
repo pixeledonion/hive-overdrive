@@ -1143,7 +1143,7 @@ class Game extends Phaser.Scene {
       else if (k === ' ' || k === 'enter') { if (this.state === 'shop') this.closeShop(); else this.primaryAction(); }
     });
     this.input.on('pointerdown', p => {
-      if (this.panel) { this.panelSwipe = { x: p.x, y: p.y }; if (this.panel.scroll) this.panel.scroll.held = true; this.hitButton(p); return; }
+      if (this.panel) { this.panelSwipe = { x: p.x, y: p.y }; if (this.panel.scroll) this.panel.scroll.held = true; this.panelHit = this.hitButton(p); return; }
       if (this.state === 'title') this.swipe = { x: p.x, y: p.y };
       if (this.hitButton(p)) { this.swipe = null; return; }
       if (this.state === 'play' && !this.paused) { this.drag = { x: p.x, y: p.y }; this.stillT = 0; }
@@ -1161,6 +1161,7 @@ class Game extends Phaser.Scene {
       this.drag = null; this.focus = false; this.stillT = 0;
       if (this.panel) {
         const sw = this.panelSwipe; this.panelSwipe = null; this.swipe = null;
+        if (sw && !this.panelHit && this.panel && this.panel.tap) { this.panel.tap(); return; }   // story screens: tap to go on
         if (sw && this.panel && this.panel.page && Math.abs(p.x - sw.x) > 60 && Math.abs(p.y - sw.y) < 80) this.panel.page(p.x < sw.x ? 1 : -1);   // swipe between pages
         return;
       }
@@ -1187,6 +1188,7 @@ class Game extends Phaser.Scene {
 
     this.target = { x: W / 2, y: H - 260 }; this.vel = { x: 0, y: 0 }; this.tilt = 0;
     document.getElementById('boot')?.remove();
+    if (!Save.get('introSeen', 0)) this.time.delayedCall(300, () => { if (this.state === 'title' && !this.panel) this.openPanel('story'); });   // first launch: the story
   }
 
   // ---------- UI ----------
@@ -1251,8 +1253,11 @@ class Game extends Phaser.Scene {
     const m = this.menuUI = this.add.container(0, 0); c.add(m);
     const inMenu = () => this.state === 'title' && this.titleStep === 'menu';
     this.menuBtns = [['PLAY', '#ffd166', 0xffd166, () => this.goShips()], ['HOW TO PLAY', '#5ff2ff', 0x5ff2ff, () => this.openPanel('howto')],
-      ['SETTINGS', '#a49dcc', 0x8a83b8, () => this.openPanel('settings')], ['CREDITS', '#a49dcc', 0x8a83b8, () => this.openPanel('credits')]]
+      ['SETTINGS', '#a49dcc', 0x8a83b8, () => this.openPanel('settings')]]
       .map(([label, css, col, fn], i) => this.addButton(m, W / 2, 400 + i * 104 + (i ? 20 : 0), 340, i ? 76 : 96, label, css, col, fn, inMenu, i ? 24 : 38));
+    this.menuBtns.push(this.addButton(m, W / 2 - 87, 732, 166, 76, 'STORY', '#a49dcc', 0x8a83b8, () => this.openPanel('story'), inMenu, 22));
+    this.menuBtns.push(this.addButton(m, W / 2 + 87, 732, 166, 76, 'CREDITS', '#a49dcc', 0x8a83b8, () => this.openPanel('credits'), inMenu, 22));
+    this.contBtn = this.addButton(m, W / 2, 292, 340, 60, '', '#a8ffe0', 0xa8ffe0, () => this.continueRun(), () => inMenu() && !!Save.get('run'), 20);
     this.tweens.add({ targets: this.menuBtns[0].rect, alpha: 0.7, duration: 700, yoyo: true, repeat: -1 });
     this.shipBack = this.addButton(this.shipUI, W / 2, 790, 200, 52, '‹  MENU', '#a49dcc', 0x2a2166, () => this.backToMenu(), () => this.state === 'title' && this.titleStep === 'ship', 18);
     this.shipUI.setVisible(false); this.menuSel = 0;
@@ -1260,7 +1265,7 @@ class Game extends Phaser.Scene {
       ? 'Drag anywhere to fly. Your guns fire on their own.\nHold your finger still to focus. Pink button: nova bomb.'
       : 'Arrows/WASD fly, Shift focus.  B: nova bomb   P: pause   M: sound';
     c.add(this.add.text(W / 2, 880, help, { ...st(15, '#8a83b8'), align: 'center', lineSpacing: 6 }).setOrigin(0.5));
-    this.titleStep = 'menu'; this.updateTitleHint(); this.setMenuSel(0);
+    this.titleStep = 'menu'; this.updateTitleHint(); this.setMenuSel(0); this.refreshMenu();
   }
   updateTitleHint() {
     this.titleHint.setText(this.titleStep === 'menu' ? (this.hi > 0 ? 'BEST  ' + this.hi.toLocaleString() : 'Fly fast. Sting close. Burn the brood.') : this.titleStep === 'ship'
@@ -1394,21 +1399,32 @@ class Game extends Phaser.Scene {
   goShips() {
     this.titleStep = 'ship'; this.menuUI.setVisible(false); this.shipUI.setVisible(true); this.layoutCards(false); this.updateTitleHint(); this.demoIdle = 0;
   }
+  refreshMenu() {
+    const run = Save.get('run');
+    this.contBtn.rect.setVisible(!!run); this.contBtn.text.setVisible(!!run).setText(run ? `CONTINUE  LEVEL ${run.level + 1}  ${SHIPS[run.ship].name}` : '');
+  }
   backToMenu() {
-    this.stopDemo(); this.titleStep = 'menu';
+    this.stopDemo(); this.titleStep = 'menu'; this.refreshMenu();
     this.shipUI.setVisible(false); this.diffUI.setVisible(false); this.menuUI.setVisible(true); this.cards.forEach(k => k.flash.setAlpha(0));
     this.updateTitleHint();
   }
-  openPanel(kind) {
+  openPanel(kind, opt) {
     if (this.panel) this.closePanel();
-    const c = this.panel = this.add.container(0, 0).setDepth(220); c.kind = kind;
+    const c = this.panel = this.add.container(0, 0).setDepth(220); c.kind = kind; c.start = opt;
+    if (opt === 'endingEnd') c.backTo = 'ending';
     c.add(this.add.rectangle(W / 2, H / 2, W, H, 0x05030f, 1));
-    ({ settings: () => this.buildSettings(c), howto: () => this.buildHowTo(c), credits: () => this.buildCredits(c), licences: () => this.buildLicences(c) })[kind]();
-    this.addButton(c, W / 2, H - 80, 240, 64, 'BACK', '#ece8ff', 0x8a83b8, () => (c.backTo ? this.openPanel(c.backTo) : this.closePanel()), null, 22);
+    ({ settings: () => this.buildSettings(c), howto: () => this.buildHowTo(c), credits: () => this.buildCredits(c), licences: () => this.buildLicences(c),
+       story: () => this.buildStory(c), ending: () => this.buildEnding(c) })[kind]();
+    if (!c.noBack) this.addButton(c, W / 2, H - 80, 240, 64, c.backLabel || 'BACK', '#ece8ff', 0x8a83b8, () => this.panelBack(), null, 22);
+  }
+  panelBack() {
+    const c = this.panel; if (!c) return;
+    if (c.onBack) c.onBack(); else if (c.backTo === 'ending') this.openPanel('ending', 'last'); else if (c.backTo) this.openPanel(c.backTo); else this.closePanel();
   }
   closePanel() { const c = this.panel; if (!c) return; this.buttons = this.buttons.filter(b => b.owner !== c); c.destroy(); this.panel = null; }
   panelKey(k) {
-    if (k === 'escape' || k === 'backspace' || k === 'enter' || k === ' ') { if (this.panel.backTo) this.openPanel(this.panel.backTo); else this.closePanel(); return; }
+    if (this.panel.tap && (k === ' ' || k === 'enter' || k === 'arrowright')) { this.panel.tap(); return; }
+    if (k === 'escape' || k === 'backspace' || k === 'enter' || k === ' ') { if (!this.panel.noBack) this.panelBack(); return; }
     if (this.panel.page && (k === 'arrowleft' || k === 'arrowright')) this.panel.page(k === 'arrowright' ? 1 : -1);
   }
   buildSettings(c) {
@@ -1433,6 +1449,7 @@ class Game extends Phaser.Scene {
     vol(350, 'MUSIC', 'music');
     vol(440, 'SOUND FX', 'fx');
     toggle(540, 'VIBRATION', () => SETTINGS.vibrate, v => { SETTINGS.vibrate = v; saveSettings(); }, 'In the iPhone and Android app');
+    toggle(640, 'TUTORIAL HINTS', () => !Save.get('hintsSeen', 0), v => Save.set('hintsSeen', v ? 0 : 1), 'Show the hints again next game');
     c.add(this.add.text(W / 2, H - 170, 'Hive Overdrive  v' + VERSION, st(14, '#8a83b8')).setOrigin(0.5));
   }
   // nine short pages: swipe or tap PREV / NEXT (arrow keys on a computer)
@@ -1492,13 +1509,107 @@ class Game extends Phaser.Scene {
       ['THANK YOU FOR PLAYING', 24, '#a8ffe0'], ['', 10],
       ['(c) 2026 ' + CREDIT_NAME + '. All rights reserved.', 13, D],
     ], 140, 760, true);
-    this.addButton(c, W / 2, 800, 220, 48, 'LICENCES', '#a49dcc', 0x8a83b8, () => this.openPanel('licences'), null, 17);
+    this.addButton(c, W / 2, 800, 220, 48, 'LICENCES', '#a49dcc', 0x8a83b8, () => this.openPanel('licences', c.start), null, 17);
   }
   buildLicences(c) {
-    c.add(this.add.text(W / 2, 84, 'LICENCES', st(40, '#ffd166')).setOrigin(0.5)); c.backTo = 'credits';
+    c.add(this.add.text(W / 2, 84, 'LICENCES', st(40, '#ffd166')).setOrigin(0.5)); c.backTo = 'credits'; c.onBack = () => this.openPanel('credits', c.start);
     const D = '#a49dcc';
     this.scrollView(c, [['PHASER 3.80.1', 18, '#ff5fd2', 6], [LICENCE_TEXT.phaser, 12, D], ['', 20], ['OXANIUM FONT', 18, '#ff5fd2', 6], [LICENCE_TEXT.oxanium, 12, D], ['', 20],
       ['LIBRITTS VOICE DATA', 18, '#ff5fd2', 6], ['LibriTTS corpus by Heiga Zen et al., licensed under Creative Commons Attribution 4.0 International (CC BY 4.0): creativecommons.org/licenses/by/4.0. The announcer clips were generated with Piper text-to-speech and modified with effects.', 12, D]], 140, 800, false);
+  }
+  // ---- story intro, ending and first-game hints ----
+  // a tap-through sequence of short story screens: art at the top, text below; tap (or Space) to go on
+  slides(c, pages, onDone) {
+    c.list[0].setFillStyle(0x05030f, 0.45);                              // let the starfield show through
+    const under = [this.titleUI, this.hudC].filter(o => o.visible); under.forEach(o => o.setVisible(false)); c.once('destroy', () => under.forEach(o => o.setVisible(true)));
+    const art = this.add.container(0, 0), text = this.add.text(W / 2, 520, '', { ...st(22), align: 'center', lineSpacing: 8, wordWrap: { width: W - 80 } }).setOrigin(0.5, 0);
+    const hint = this.add.text(W / 2, 826, this.touch ? 'Tap to continue' : 'Tap or press Space', st(14, '#8a83b8')).setOrigin(0.5);
+    c.add([art, text, hint]);
+    let i = -1;
+    c.tap = () => {
+      if (i >= 0 && pages[i].last) return;
+      if (++i >= pages.length) { onDone(); return; }
+      const pg = pages[i]; art.removeAll(true); this.tweens.killTweensOf([art, text]);
+      pg.art(art); text.setText(pg.text || ''); art.setAlpha(0); text.setAlpha(0);
+      this.tweens.add({ targets: [art, text], alpha: 1, duration: 450 });
+      hint.setVisible(!pg.last); if (pg.last) pg.last(c);
+    };
+    c.tap();
+  }
+  buildStory(c) {
+    const im = (a, k, x, y, sc = 1) => { const o = this.add.image(x, y, k).setScale(sc); a.add(o); return o; };
+    const rise = (a, k, x, y) => { const o = im(a, k, x, y, 1.1); this.tweens.add({ targets: o, y: y - 120, alpha: 0, rotation: 2, duration: 2600, repeat: -1, delay: Math.random() * 1500 }); };
+    const done = () => { Save.set('introSeen', 1); this.closePanel(); };
+    c.backLabel = 'SKIP'; c.onBack = done;
+    this.slides(c, [
+      { text: 'Out of the dark between stars came the Hive: a living fortress of glass and gold, humming a song no one could understand.\n\nWherever it passed, the stars went dim.',
+        art: a => { const b = im(a, 'boss', W / 2, 250, 1.3).setAlpha(0.3); this.tweens.add({ targets: b, y: 330, duration: 2600, ease: 'Sine.easeOut' }); } },
+      { text: 'Its swarms strip the light from suns and press it into crystals, then carry them home to the Broodmother.\n\nDrones, snipers, tanks and kamikazes. Thousands of them. And every one is hungry.',
+        art: a => { [110, 190, 270, 350, 430].forEach(x => im(a, 'drone', x, 240)); [150, 230, 310, 390].forEach(x => im(a, 'sniper', x, 310)); im(a, 'kamikaze', 150, 400); im(a, 'tank', 270, 400); im(a, 'kamikaze', 390, 400);
+          [130, 220, 320, 410].forEach((x, j) => rise(a, 'gem', x, 470 - j * 8)); } },
+      { text: 'One hangar is still lit. Three stinger ships wait inside: Hornet, Dragonfly and Bumble.\n\nSmall. Fast. Loud. Built to fly into the swarm, not away from it.',
+        art: a => { ['hornet', 'dragonfly', 'bumble'].forEach((id, j) => { const o = im(a, 'shipCard_' + id, 100 + j * 170, 340, 0.85); this.tweens.add({ targets: o, y: 330, duration: 900 + j * 150, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }); }); } },
+      { text: 'Take back the light. Break her armour. Reach her core.\n\nTwelve levels deep, the Broodmother waits.\n\nPilot, choose your ship.',
+        art: a => { im(a, 'boss', W / 2, 360, 1.5); a.add(this.add.text(W / 2, 180, 'WARNING', st(40, '#ff4d6d')).setOrigin(0.5)); } },
+    ], done);
+  }
+  // after the level 12 boss: the story ends, the Nightwasp is revealed (first time), then thanks and a choice
+  showEnding() {
+    this.state = 'ending'; Mus.stop(); this.player.setVisible(false); this.thrust.stop(); this.hudC.setVisible(false); this.stingRing.clear(); this.progBar.clear(); this.bossBar.clear(); this.core.setVisible(false); this.bubble.setVisible(false);
+    this.pShots.clear(); this.eShots.clear(); this.pickups.each(q => { if (q.kind === 'gem') this.credits++; this.pickups.kill(q); }); this.resetBeam(); (this.orbits || []).forEach(o => o.setVisible(false));
+    this.openPanel('ending');
+  }
+  buildEnding(c) {
+    const im = (a, k, x, y, sc = 1) => { const o = this.add.image(x, y, k).setScale(sc); a.add(o); return o; };
+    c.noBack = true;
+    const pages = [
+      { text: 'The Broodmother falls, and this time she does not rise.\n\nThe humming stops. One by one, the Hive\'s chambers go dark, and every stolen crystal flares mint and drifts back toward the stars.',
+        art: a => { im(a, 'boss', W / 2, 330, 1.2).setAlpha(0.2); for (let j = 0; j < 9; j++) { const o = im(a, 'gem', 90 + j * 45, 470, 1.1); this.tweens.add({ targets: o, y: 160, alpha: 0, rotation: 3, duration: 3000, delay: j * 220, repeat: -1 }); } } },
+      { text: 'Far away, a dim sun flickers and then blazes.\n\nThe swarms scatter without their queen. The song that filled the dark has gone silent.\n\nYou fly home through clear skies.',
+        art: a => { const sun = this.add.image(W / 2, 200, 'spark').setScale(2).setTint(0xffd166).setBlendMode(Phaser.BlendModes.ADD); a.add(sun); this.tweens.add({ targets: sun, scale: 9, duration: 2200, ease: 'Cubic.easeOut' }); im(a, 'ship_' + this.ship.id, W / 2, 430, 1.6); } },
+    ];
+    if (this.newSecret) pages.push(
+      { text: 'In the wreckage of the royal chamber, your scanner picks up a signal. It isn\'t Hive. It\'s one of ours.\n\nBlack hull. Red channel. Hull number zero.\n\nThe first stinger ever built. It has been waiting.',
+        art: a => { a.add(this.add.image(W / 2, 340, 'spark').setScale(10).setTint(0xff2340).setAlpha(0.3).setBlendMode(Phaser.BlendModes.ADD)); im(a, 'shipCard_nightwasp', W / 2, 340, 1); } },
+      { text: 'Every weapon. Every ability. All of it at full power.\n\nFind it on the ship select screen.',
+        art: a => { a.add(this.add.text(W / 2, 200, 'SECRET SHIP', st(26, '#ff2340')).setOrigin(0.5)); a.add(this.add.text(W / 2, 244, 'NIGHTWASP', st(46, '#ff2340')).setOrigin(0.5)); im(a, 'ship_nightwasp_o3', W / 2, 400, 2.2); } });
+    else pages.push({ text: 'The Hive is quiet. For now.', art: () => {} });
+    pages.push({ text: '', art: a => {
+      a.add(this.add.text(W / 2, 200, 'THANKS FOR PLAYING, PILOT', st(30, '#a8ffe0')).setOrigin(0.5));
+      a.add(this.add.text(W / 2, 250, 'The stars are yours again.', st(20)).setOrigin(0.5));
+      a.add(this.add.text(W / 2, 340, 'FINAL SCORE  ' + this.score.toLocaleString(), st(24, '#ffd166')).setOrigin(0.5));
+    }, last: cc => {
+      const ok = () => this.panel === cc;
+      this.addButton(cc, W / 2, 520, 320, 74, 'KEEP FLYING', '#a8ffe0', 0xa8ffe0, () => { this.closePanel(); this.state = 'play'; this.hudC.setVisible(true); this.player.setVisible(true); this.thrust.start(); (this.orbits || []).forEach(o => o.setVisible(true)); this.openShop(); }, ok, 26);
+      this.addButton(cc, W / 2, 616, 320, 64, 'CREDITS', '#a49dcc', 0x8a83b8, () => this.openPanel('credits', 'endingEnd'), ok, 22);
+      this.addButton(cc, W / 2, 704, 320, 64, 'MENU', '#a49dcc', 0x8a83b8, () => { this.closePanel(); this.goTitle(); }, ok, 22);
+      cc.add(this.add.text(W / 2, 790, 'KEEP FLYING carries on to level 13 and beyond', st(13, '#8a83b8')).setOrigin(0.5));
+    } });
+    this.slides(c, c.start === 'last' ? pages.slice(-1) : pages, () => {});
+  }
+  // short hints during the very first game
+  firstHints() {
+    if (Save.get('hintsSeen', 0)) return;
+    Save.set('hintsSeen', 1);
+    const lines = this.touch
+      ? ['Drag anywhere to fly', 'Your guns fire on their own', 'Hold your finger still to focus', 'Tap the pink button for a nova bomb']
+      : ['Arrow keys or WASD to fly', 'Your guns fire on their own', 'Hold Shift to focus', 'Press B for a nova bomb'];
+    lines.forEach((t, i) => this.time.delayedCall(1200 + i * 3600, () => {
+      if (this.state !== 'play' || this.dead) return;
+      const o = this.add.text(W / 2, H - 300, t, st(22, '#a8ffe0')).setOrigin(0.5).setDepth(120).setAlpha(0);
+      this.tweens.add({ targets: o, alpha: 1, duration: 300, yoyo: true, hold: 2600, onComplete: () => o.destroy() });
+    }));
+  }
+  // ---- saved run: stored at every hangar, so a long game can be continued later ----
+  saveRun() {
+    Save.set('run', { ship: this.shipSel, diff: this.diff, level: this.level, wave: this.wave, score: this.score, lives: this.lives, shield: this.shield, bombs: this.bombs,
+      power: this.power, pcharge: this.pcharge, weapon: this.weapon, credits: this.credits, up: this.up });
+  }
+  continueRun() {
+    const r = Save.get('run'); if (!r) return;
+    this.shipSel = r.ship; this.diff = r.diff; this.newGame(true);
+    Object.assign(this, { level: r.level, wave: r.wave, score: r.score, lives: r.lives, shield: r.shield, bombs: r.bombs, power: r.power, pcharge: r.pcharge, weapon: r.weapon, credits: r.credits, up: r.up });
+    this.openShop();
   }
   askQuit() {
     if (this.quitArm && this.time.now < this.quitArm) { this.quitToMenu(); return; }
@@ -1574,7 +1685,7 @@ class Game extends Phaser.Scene {
   toggleMute() { Snd.setMuted(!Snd.muted); this.hud.mute.setText(Snd.muted ? '×' : '♪'); }
 
   // ---------- flow ----------
-  newGame() {
+  newGame(resume) {
     this.titleUI.setVisible(false); this.overUI.setVisible(false); this.hudC.setVisible(true);
     Object.assign(this, { state: 'play', score: 0, lives: 3, shield: 0, bombs: 2, power: 1, pcharge: 0, weapon: SHIPS[this.shipSel].weapon, credits: 0,
       combo: 0, comboT: 0, level: this.lvlSel, wave: 1 + (this.lvlSel - 1) * 3, invuln: 1, dead: false, paused: false, boss: null, fireT: 0, missT: 0.5, diveT: 3, waveRunning: false });
@@ -1594,7 +1705,8 @@ class Game extends Phaser.Scene {
     (this.orbits || []).forEach(o => o.destroy()); this.orbits = [];
     this.target = { x: W / 2, y: H - 220 }; this.vel = { x: 0, y: 0 };
     this.thrust.start();
-    this.startLevel();
+    if (resume) return;
+    this.startLevel(); this.firstHints();
   }
 
   // Each level is one track: about 6 minutes, with intro, build, drops and breakdowns
@@ -1613,7 +1725,7 @@ class Game extends Phaser.Scene {
     this.eShots.clear();
     this.banner('LEVEL CLEAR', Mus.song ? `"${Mus.song.name}" complete` : null, '#5ff2ff');
     this.state = 'clear';
-    this.time.delayedCall(1800, () => { this.state = 'play'; this.openShop(); });
+    this.time.delayedCall(1800, () => { this.state = 'play'; if (this.wonGame) { this.wonGame = false; this.showEnding(); } else this.openShop(); });   // level 12: the ending first
   }
   // Original wave system: timed swarms that fly in, form up, fire and dive. Waves run back to back
   // through the level's track; the boss arrives when the track switches to the boss track.
@@ -1679,7 +1791,7 @@ class Game extends Phaser.Scene {
     if (this.state !== 'play' || this.dead) return;
     this.pickups.each(p => { if (p.kind === 'gem') this.credits++; this.pickups.kill(p); });
     this.eShots.clear(); this.pShots.clear();
-    this.state = 'shop'; this.drag = null; this.buildShop();
+    this.state = 'shop'; this.drag = null; this.buildShop(); this.saveRun();
     Mus.start(hangarSong(this.level));
   }
   shopItems() {
@@ -1728,7 +1840,7 @@ class Game extends Phaser.Scene {
     this.state = 'play'; this.level++; this.wave++; this.invuln = 1; this.startLevel();
   }
   gameOver() {
-    this.state = 'over'; this.overAt = this.time.now; Mus.stop();
+    this.state = 'over'; this.overAt = this.time.now; Mus.stop(); Save.set('run', null);
     const best = this.score > this.hi; if (best) { this.hi = this.score; Save.set('overdrive-hi', this.hi); }
     this.overText.setText(`SCORE  ${this.score.toLocaleString()}\nREACHED LEVEL ${this.level}  (${this.diff === 'normal' ? 'HARD' : 'EASY'})\n${best ? 'NEW BEST!' : 'BEST  ' + this.hi.toLocaleString()}`);
     this.overUI.setVisible(true);
@@ -2165,7 +2277,7 @@ class Game extends Phaser.Scene {
     const m = this.mult();
     if (e.kind === 'boss') {
       const bx = e.x, by = e.y; this.boss = null;
-      if (this.level >= 12) { const had = !!Save.get('secret', 0); Save.set('secret', 1); if (!had) this.time.delayedCall(1500, () => this.banner('SECRET SHIP', 'NIGHTWASP unlocked', '#ff2340')); }
+      if (this.level >= 12) { const had = !!Save.get('secret', 0); Save.set('secret', 1); if (this.level === 12) { this.wonGame = true; this.newSecret = !had; Save.set('cleared', 1); } else if (!had) this.time.delayedCall(1500, () => this.banner('SECRET SHIP', 'NIGHTWASP unlocked', '#ff2340')); }
       if (e.state === 'boss') this.endPhase(e, e.phase);
       (e.parts || []).forEach(q => { if (!q.dead) { q.dead = true; q.setVisible(false); this.explode(q.x, q.y, COLORS[q.kind], 20); } });
       const pts = (5000 + this.wave * 500) * m; this.addScore(pts); this.popup(bx, by, '+' + pts.toLocaleString(), '#ffd166', 30);
