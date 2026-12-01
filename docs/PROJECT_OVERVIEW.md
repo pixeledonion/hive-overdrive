@@ -144,6 +144,8 @@ Done so far:
 
 - **Web version on Netlify:** https://hive-overdrive.netlify.app/ builds from `release/1.0`. Only the game is published. The game code is obfuscated (scrambled) and locked to that address, so a saved copy or a copy on another website shows a blank page; the repo keeps the readable `index.html`. Phaser stays as it is (open source). This makes copying hard, not impossible. Before the paid launch, the plan is to turn the web version into a demo.
 
+- **App icon:** the Hornet inside a neon pink hive hexagon with mint shots, made from the game's own art (`icons/`, 1024 px master for the stores). Adding the web version to a Home Screen uses it.
+
 Still to do for 1.0: owner's name in the credits, app packaging (Capacitor), haptics, Android back button, safe-area check on notched phones, icons, screenshots and store listings.
 
 ## Decisions and recommendations so far
