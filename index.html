@@ -195,8 +195,18 @@ async function renderKit(sr) {
   return out;
 }
 
+// ---------- saved data: settings, best score, chosen ship and unlocks ----------
+// Stored on the device (browser storage, which the app wrapper keeps). Keys keep their old names, so nothing is lost.
+const Save = {
+  get(k, d = null) { try { const v = localStorage.getItem('hive-' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('hive-' + k, JSON.stringify(v)); } catch (e) {} },
+};
+const SETTINGS = Object.assign({ music: 8, fx: 10, vibrate: true, muted: false }, Save.get('settings', {}));   // volumes 0-10
+const saveSettings = () => Save.set('settings', SETTINGS);
+const VERSION = '1.0.0';
+
 const Snd = {
-  ctx: null, master: null, muted: false, last: {}, kit: {}, kitReady: Promise.resolve(), gemStep: 0, gemT: 0,
+  ctx: null, master: null, muted: SETTINGS.muted, last: {}, kit: {}, kitReady: Promise.resolve(), gemStep: 0, gemT: 0,
   init() {
     if (this.ctx) { if (this.ctx.state === 'suspended' && !Mus.paused && !this.bg) this.ctx.resume(); return; }
     try {
@@ -206,7 +216,7 @@ const Snd = {
       this.music = c.createGain(); this.music.gain.value = 0.75; this.music.connect(this.master);
       this.drums = c.createGain(); this.drums.connect(this.music);
       this.duck = c.createGain(); this.duck.connect(this.music);          // "sidechain" bus: bass, pads and leads pump with the kick
-      this.fx = c.createGain(); this.fx.gain.value = 1; this.fx.connect(this.master);
+      this.fx = c.createGain(); this.fx.gain.value = 1; this.fx.connect(this.master); this.applyVolumes();
       this.delay = c.createDelay(2); const fb = c.createGain(), lp = c.createBiquadFilter();
       fb.gain.value = 0.32; lp.type = 'lowpass'; lp.frequency.value = 3000;
       this.delay.connect(lp); lp.connect(fb); fb.connect(this.delay); lp.connect(this.music);
@@ -261,11 +271,13 @@ const Snd = {
     this.tone(150, 40, 0.5, 'sine', 0.22, t);                                              // sub drop
     this.noise(0.55, 0.08, 7000, 300, t, 'bandpass');                                      // sweep
     if (Mus.song) { const sg = c.createGain(); sg.gain.value = 0.6; sg.connect(this.fx); Mus.stab(t, [0, 2, 4].map(d => mtof(Mus.scale(d))), sg); }   // chord stab in key
-    const m = this.music.gain; m.cancelScheduledValues(t); m.setTargetAtTime(0.32, t, 0.03); m.setTargetAtTime(0.75, t + dur + 0.15, 0.25);
+    const m = this.music.gain, mv = this.musicVol(); m.cancelScheduledValues(t); m.setTargetAtTime(mv * 0.43, t, 0.03); m.setTargetAtTime(mv, t + dur + 0.15, 0.25);
     setTimeout(() => { [src, hp, drive, dry, out, rm, rmg, crush, crg, comb, cfb, clp, cg, dl, fb, lp, wet, fl, fld, flfb, flw].forEach(n => n.disconnect()); }, (t - c.currentTime + dur + 4) * 1000);
     return t - c.currentTime;
   },
-  setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : 0.85; },
+  setMuted(m) { this.muted = m; SETTINGS.muted = m; saveSettings(); if (this.master) this.master.gain.value = m ? 0 : 0.85; },
+  musicVol() { return 0.75 * SETTINGS.music / 10; },
+  applyVolumes() { if (!this.ctx) return; this.music.gain.cancelScheduledValues(0); this.music.gain.value = this.musicVol(); this.fx.gain.value = SETTINGS.fx / 10; },
   gap(name, g) { const t = this.ctx.currentTime; if (this.last[name] && t - this.last[name] < g) return false; this.last[name] = t; return true; },
   // play a drum-machine sound
   hit(name, t, v = 1, dest = this.drums, rate = 1, verb = 0) {
@@ -331,6 +343,7 @@ const Snd = {
       case 'spiral': this.hit('ch' + K, t, 0.25, this.fx, 1.2); this.tone(1200 + Math.random() * 600, null, 0.03, 'square', 0.015, t); break;
       case 'warn': for (let i = 0; i < 4; i++) Mus.hoover(t + i * Mus.step * 8, mtof(Mus.scale(14 + (i % 2 ? 1 : 0))), Mus.step * 6, this.fx); break;
       case 'buy': Mus.stab(t, [0, 2, 4].map(d => mtof(Mus.scale(14 + d))), this.fx); break;
+      case 'tap': if (this.gap(name, 0.04)) this.tone(1180, 1480, 0.05, 'triangle', 0.035, t); break;   // menu buttons
       case 'gildWarn': if (this.gap(name, 0.5)) { this.tone(1760, null, 0.07, 'triangle', 0.03, t); this.tone(2349, null, 0.1, 'triangle', 0.03, t + 0.09); } break;   // gold runners incoming
       case 'goldRun': { const g0 = Mus.on ? Mus.nextGrid() : t; [0, 2, 4, 7, 9].forEach((d, i) => this.tone(Mus.song ? mtof(Mus.scale(14 + d)) : 784 * Math.pow(2, d / 7), null, 0.14, 'triangle', 0.04, g0 + i * 0.06)); break; }
       case 'deny': this.hit('tomL', t, 0.4, this.fx, 0.7); break;
@@ -1041,8 +1054,8 @@ class Game extends Phaser.Scene {
 
   create() {
     makeTextures(this);
-    this.hi = 0; try { this.hi = +localStorage.getItem('hive-overdrive-hi') || 0; } catch (e) {}
-    this.shipSel = 0; try { this.shipSel = Phaser.Math.Clamp(+localStorage.getItem('hive-ship') || 0, 0, SHIPS.length - 1); } catch (e) {}
+    this.hi = +Save.get('overdrive-hi', 0) || 0;
+    this.shipSel = Phaser.Math.Clamp(+Save.get('ship', 0) || 0, 0, SHIPS.length - 1);
     this.ship = SHIPS[this.shipSel];
     this.t = 0; this.state = 'title'; this.paused = false; this.hitStop = 0;
     this.touch = this.sys.game.device.input.touch;
@@ -1086,11 +1099,20 @@ class Game extends Phaser.Scene {
     this.keys = this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,ENTER,SHIFT');
     this.input.keyboard.on('keydown', ev => {
       const k = ev.key.toLowerCase();
+      if (this.panel) { this.panelKey(k); return; }
+      if (this.state === 'title' && this.titleStep === 'menu') {
+        if (k === 'arrowup' || k === 'w') this.setMenuSel(this.menuSel - 1);
+        else if (k === 'arrowdown' || k === 's') this.setMenuSel(this.menuSel + 1);
+        else if (k === ' ' || k === 'enter') { Snd.play('tap'); this.menuBtns[this.menuSel].fn(); }
+        return;
+      }
       if (this.state === 'title' && this.titleStep === 'ship') {
         if (k === 'arrowleft' || k === 'arrowright') this.selectShip(k === 'arrowright' ? 1 : -1);
         else if (k === ' ' || k === 'enter') this.chooseShip();
+        else if (k === 'escape' || k === 'backspace') this.backToMenu();
         return;
       }
+      if (this.state === 'over' && k === 'escape') { if (this.time.now - this.overAt > 700) this.goTitle(); return; }
       if (this.state === 'title' && this.titleStep === 'diff') {
         if (k === 'e' || k === '1' || k === ' ' || k === 'enter') this.launch('easy');
         else if (k === 'h' || k === '2') this.launch('normal');
@@ -1104,10 +1126,10 @@ class Game extends Phaser.Scene {
       else if (k === ' ' || k === 'enter') { if (this.state === 'shop') this.closeShop(); else this.primaryAction(); }
     });
     this.input.on('pointerdown', p => {
+      if (this.panel) { this.hitButton(p); return; }
       if (this.state === 'title') this.swipe = { x: p.x, y: p.y };
       if (this.hitButton(p)) { this.swipe = null; return; }
       if (this.state === 'play' && !this.paused) { this.drag = { x: p.x, y: p.y }; this.stillT = 0; }
-      else this.primaryAction();
     });
     this.input.on('pointermove', p => {
       if (!this.drag || !p.isDown || this.state !== 'play' || this.paused) return;
@@ -1119,6 +1141,7 @@ class Game extends Phaser.Scene {
     });
     this.input.on('pointerup', p => {
       this.drag = null; this.focus = false; this.stillT = 0;
+      if (this.panel) { this.swipe = null; return; }
       if (this.state === 'title' && this.titleStep === 'ship' && this.swipe) {
         const dx = p.x - this.swipe.x, onCards = Math.abs(this.swipe.y - 460) < 230;
         if (Math.abs(dx) > 50 && onCards) this.selectShip(dx < 0 ? 1 : -1);
@@ -1158,7 +1181,7 @@ class Game extends Phaser.Scene {
     h.mult = add(this.add.text(18, 64, '', st(18, '#ffd166')));
     add(this.add.rectangle(W - 100, 82, 44, 38, 0x120d33, 0.8).setStrokeStyle(1.5, 0x2a2166));
     add(this.add.rectangle(W - 46, 82, 44, 38, 0x120d33, 0.8).setStrokeStyle(1.5, 0x2a2166));
-    h.mute = add(this.add.text(W - 100, 82, '♪', st(20)).setOrigin(0.5));
+    h.mute = add(this.add.text(W - 100, 82, Snd.muted ? '×' : '♪', st(20)).setOrigin(0.5));
     h.pause = add(this.add.text(W - 46, 82, 'II', st(18)).setOrigin(0.5));
     h.weapon = add(this.add.text(18, H - 90, '', st(16, '#ffd166')));
     h.lives = []; for (let i = 0; i < 6; i++) h.lives.push(add(this.add.image(30 + i * 28, H - 40, 'shipMini')));
@@ -1177,7 +1200,6 @@ class Game extends Phaser.Scene {
       { x: W / 2 - 120, y: 670, r: 50, fn: () => this.launch('normal'), when: () => this.state === 'title' && this.titleStep === 'diff' },
       { x: W / 2 + 120, y: 670, r: 50, fn: () => this.launch('normal'), when: () => this.state === 'title' && this.titleStep === 'diff' },
       { x: W / 2, y: 770, r: 45, fn: () => this.backToShips(), when: () => this.state === 'title' && this.titleStep === 'diff' },
-      { x: W / 2, y: H / 2 + 120, r: 70, fn: () => { this.togglePause(); this.levelEnd(); }, when: () => DEV && this.state === 'play' && this.paused },
     ];
   }
   // Title: a carousel of ship cards (the others sit faded to the left and right), tap the card in focus to pick
@@ -1202,14 +1224,23 @@ class Game extends Phaser.Scene {
       if (label === 'EASY') this.tweens.add({ targets: r, alpha: 0.75, duration: 700, yoyo: true, repeat: -1 });
     });
     d.add(this.add.text(W / 2, 770, '‹  CHANGE SHIP', st(18, '#a49dcc')).setOrigin(0.5));
+    // main menu (the first view): PLAY, HOW TO PLAY, SETTINGS, CREDITS
+    const m = this.menuUI = this.add.container(0, 0); c.add(m);
+    const inMenu = () => this.state === 'title' && this.titleStep === 'menu';
+    this.menuBtns = [['PLAY', '#ffd166', 0xffd166, () => this.goShips()], ['HOW TO PLAY', '#5ff2ff', 0x5ff2ff, () => this.openPanel('howto')],
+      ['SETTINGS', '#a49dcc', 0x8a83b8, () => this.openPanel('settings')], ['CREDITS', '#a49dcc', 0x8a83b8, () => this.openPanel('credits')]]
+      .map(([label, css, col, fn], i) => this.addButton(m, W / 2, 400 + i * 104 + (i ? 20 : 0), 340, i ? 76 : 96, label, css, col, fn, inMenu, i ? 24 : 38));
+    this.tweens.add({ targets: this.menuBtns[0].rect, alpha: 0.7, duration: 700, yoyo: true, repeat: -1 });
+    this.shipBack = this.addButton(this.shipUI, W / 2, 790, 200, 52, '‹  MENU', '#a49dcc', 0x2a2166, () => this.backToMenu(), () => this.state === 'title' && this.titleStep === 'ship', 18);
+    this.shipUI.setVisible(false); this.menuSel = 0;
     const help = this.touch
       ? 'Drag anywhere to fly. Your guns fire on their own.\nHold your finger still to focus. Pink button: nova bomb.'
       : 'Arrows/WASD fly, Shift focus.  B: nova bomb   P: pause   M: sound';
     c.add(this.add.text(W / 2, 880, help, { ...st(15, '#8a83b8'), align: 'center', lineSpacing: 6 }).setOrigin(0.5));
-    this.titleStep = 'ship'; this.updateTitleHint();
+    this.titleStep = 'menu'; this.updateTitleHint(); this.setMenuSel(0);
   }
   updateTitleHint() {
-    this.titleHint.setText(this.titleStep === 'ship'
+    this.titleHint.setText(this.titleStep === 'menu' ? (this.hi > 0 ? 'BEST  ' + this.hi.toLocaleString() : 'Fly fast. Sting close. Burn the brood.') : this.titleStep === 'ship'
       ? (this.touch ? 'Swipe to browse, tap a ship to choose it' : 'Left/Right to browse, Enter to choose')
       : (this.touch ? 'Choose your difficulty' : 'Enter or E: easy   H: hard   Esc: back'));
   }
@@ -1253,7 +1284,7 @@ class Game extends Phaser.Scene {
     if (this.state !== 'title' || this.titleStep !== 'ship') return;
     this.stopDemo();
     this.shipSel = (this.shipSel + d + SHIPS.length) % SHIPS.length; this.ship = SHIPS[this.shipSel];
-    try { localStorage.setItem('hive-ship', this.shipSel); } catch (e) {}
+    Save.set('ship', this.shipSel);
     this.layoutCards(true, d);
     const k = this.cards[this.shipSel];                                      // highlight the card now in focus
     k.flash.setAlpha(0.9); this.tweens.add({ targets: k.flash, alpha: 0, duration: 500, delay: 120, ease: 'Quad.easeOut' });
@@ -1326,6 +1357,91 @@ class Game extends Phaser.Scene {
       d.g.fillStyle(gc, 0.35).fillCircle(0, y0, w * 1.4); d.g.fillStyle(0xffffff, 0.9).fillCircle(0, y0, w * 0.6);
     }
   }
+  // ---- menus and panels ----
+  // a tappable framed button; `when` says when it can be pressed, `owner` is the screen it belongs to
+  addButton(c, x, y, w, h, label, css, col, fn, when, size = 22) {
+    const rect = this.add.rectangle(x, y, w, h, 0x120d33, 0.95).setStrokeStyle(2.5, col), text = this.add.text(x, y, label, st(size, css)).setOrigin(0.5);
+    c.add([rect, text]);
+    const b = { x, y, w, h, fn, when, owner: c, rect, text, col }; this.buttons.push(b); return b;
+  }
+  setMenuSel(i) {
+    this.menuSel = (i + this.menuBtns.length) % this.menuBtns.length;
+    this.menuBtns.forEach((b, j) => b.rect.setStrokeStyle(j === this.menuSel && !this.touch ? 5 : 2.5, b.col));
+  }
+  goShips() {
+    this.titleStep = 'ship'; this.menuUI.setVisible(false); this.shipUI.setVisible(true); this.layoutCards(false); this.updateTitleHint(); this.demoIdle = 0;
+  }
+  backToMenu() {
+    this.stopDemo(); this.titleStep = 'menu';
+    this.shipUI.setVisible(false); this.diffUI.setVisible(false); this.menuUI.setVisible(true); this.cards.forEach(k => k.flash.setAlpha(0));
+    this.updateTitleHint();
+  }
+  openPanel(kind) {
+    if (this.panel) this.closePanel();
+    const c = this.panel = this.add.container(0, 0).setDepth(220); c.kind = kind;
+    c.add(this.add.rectangle(W / 2, H / 2, W, H, 0x05030f, 1));
+    if (kind === 'settings') this.buildSettings(c); else if (kind === 'howto') this.buildHowTo(c); else this.buildCredits(c);
+    this.addButton(c, W / 2, H - 80, 240, 64, 'BACK', '#ece8ff', 0x8a83b8, () => this.closePanel(), null, 22);
+  }
+  closePanel() { const c = this.panel; if (!c) return; this.buttons = this.buttons.filter(b => b.owner !== c); c.destroy(); this.panel = null; }
+  panelKey(k) {
+    if (k === 'escape' || k === 'backspace' || k === 'enter' || k === ' ') { this.closePanel(); return; }
+    if (this.panel.page && (k === 'arrowleft' || k === 'arrowright')) this.panel.page(k === 'arrowright' ? 1 : -1);
+  }
+  buildSettings(c) {
+    c.add(this.add.text(W / 2, 110, 'SETTINGS', st(44, '#ffd166')).setOrigin(0.5));
+    const vol = (y, label, key) => {
+      c.add(this.add.text(40, y, label, st(22)).setOrigin(0, 0.5));
+      const g = this.add.graphics(); c.add(g);
+      const show = () => { g.clear(); for (let i = 0; i < 10; i++) { g.fillStyle(i < SETTINGS[key] ? 0xa8ffe0 : 0x2a2166, 1); g.fillRect(300 + i * 14, y - 13, 10, 26); } };
+      const set = d => { SETTINGS[key] = Phaser.Math.Clamp(SETTINGS[key] + d, 0, 10); saveSettings(); Snd.applyVolumes(); show(); };
+      this.addButton(c, 262, y, 52, 52, '-', '#ece8ff', 0x8a83b8, () => set(-1), null, 28);
+      this.addButton(c, 478, y, 52, 52, '+', '#ece8ff', 0x8a83b8, () => set(1), null, 28);
+      show();
+    };
+    const toggle = (y, label, get, set, note) => {
+      c.add(this.add.text(40, y, label, st(22)).setOrigin(0, 0.5));
+      if (note) c.add(this.add.text(40, y + 26, note, st(13, '#8a83b8')).setOrigin(0, 0.5));
+      const b = this.addButton(c, 420, y, 140, 52, '', '#ece8ff', 0x8a83b8, () => { set(!get()); show(); }, null, 20);
+      const show = () => b.text.setText(get() ? 'ON' : 'OFF').setColor(get() ? '#a8ffe0' : '#8a83b8');
+      show();
+    };
+    toggle(250, 'SOUND', () => !Snd.muted, v => { Snd.setMuted(!v); this.hud.mute.setText(Snd.muted ? '×' : '♪'); });
+    vol(350, 'MUSIC', 'music');
+    vol(440, 'SOUND FX', 'fx');
+    toggle(540, 'VIBRATION', () => SETTINGS.vibrate, v => { SETTINGS.vibrate = v; saveSettings(); }, 'In the iPhone and Android app');
+    c.add(this.add.text(W / 2, H - 170, 'Hive Overdrive  v' + VERSION, st(14, '#8a83b8')).setOrigin(0.5));
+  }
+  buildHowTo(c) {
+    c.add(this.add.text(W / 2, 110, 'HOW TO PLAY', st(44, '#5ff2ff')).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 400, 'Coming next', st(20, '#8a83b8')).setOrigin(0.5));
+  }
+  buildCredits(c) {
+    c.add(this.add.text(W / 2, 110, 'CREDITS', st(44, '#ffd166')).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 400, 'Coming next', st(20, '#8a83b8')).setOrigin(0.5));
+  }
+  askQuit() {
+    if (this.quitArm && this.time.now < this.quitArm) { this.quitToMenu(); return; }
+    this.quitArm = this.time.now + 2500; this.quitBtn.text.setText('TAP AGAIN TO QUIT');
+    this.time.delayedCall(2500, () => { if (this.quitBtn) this.quitBtn.text.setText('QUIT TO MENU'); });
+  }
+  quitToMenu() {
+    this.quitArm = 0; this.quitBtn.text.setText('QUIT TO MENU');
+    if (this.paused) { this.paused = false; this.pauseUI.setVisible(false); Mus.paused = false; if (Snd.ctx && !Snd.bg) Snd.ctx.resume(); }
+    this.goTitle();
+  }
+  // back to the main menu from a game: clear the field, stop the music and show the menu
+  goTitle() {
+    Mus.stop(); this.state = 'title'; this.dead = false; this.boss = null; this.focus = false; this.drag = null;
+    if (this.shopUI) { this.shopUI.destroy(); this.shopUI = null; }
+    this.enemies.forEach(e => { (e.extras || []).forEach(x => x.destroy()); e.destroy(); }); this.enemies = []; this.queue = []; this.spawnQ = []; this.waveRunning = false;
+    this.pShots.clear(); this.eShots.clear(); this.pickups.clear(); this.resetBeam();
+    (this.orbits || []).forEach(o => o.destroy()); this.orbits = [];
+    this.bossBar.clear(); this.progBar.clear(); this.stingRing.clear();
+    this.player.setVisible(false); this.thrust.stop(); this.bubble.setVisible(false); this.core.setVisible(false);
+    this.overUI.setVisible(false); this.hudC.setVisible(false); this.titleUI.setVisible(true);
+    this.backToMenu();
+  }
   backToShips() {
     if (this.titleStep !== 'diff') return;
     this.titleStep = 'ship'; this.updateTitleHint();
@@ -1335,22 +1451,32 @@ class Game extends Phaser.Scene {
   buildOverlays() {
     this.pauseUI = this.add.container(0, 0).setDepth(190).setVisible(false);
     this.pauseUI.add(this.add.rectangle(W / 2, H / 2, W, H, 0x05030f, 0.7));
-    this.pauseUI.add(this.add.text(W / 2, H / 2 - 20, 'PAUSED', st(48, '#ffd166')).setOrigin(0.5));
-    this.pauseUI.add(this.add.text(W / 2, H / 2 + 34, this.touch ? 'Tap to resume' : 'Press P or click to resume', st(16, '#8a83b8')).setOrigin(0.5));
-    if (DEV) {                                                        // developer-only level skip
-      this.pauseUI.add(this.add.rectangle(W / 2, H / 2 + 120, 220, 54, 0x120d33, 1).setStrokeStyle(2, 0x5ff2ff));
-      this.pauseUI.add(this.add.text(W / 2, H / 2 + 120, 'SKIP LEVEL (DEV)', st(16, '#5ff2ff')).setOrigin(0.5));
-    }
+    this.pauseUI.add(this.add.text(W / 2, H / 2 - 190, 'PAUSED', st(48, '#ffd166')).setOrigin(0.5));
+    const pw = () => this.state === 'play' && this.paused;
+    this.addButton(this.pauseUI, W / 2, H / 2 - 80, 300, 76, 'RESUME', '#a8ffe0', 0xa8ffe0, () => this.togglePause(), pw, 28);
+    this.addButton(this.pauseUI, W / 2, H / 2 + 14, 300, 64, 'HOW TO PLAY', '#5ff2ff', 0x5ff2ff, () => this.openPanel('howto'), pw, 22);
+    this.addButton(this.pauseUI, W / 2, H / 2 + 96, 300, 64, 'SETTINGS', '#a49dcc', 0x8a83b8, () => this.openPanel('settings'), pw, 22);
+    this.quitBtn = this.addButton(this.pauseUI, W / 2, H / 2 + 178, 300, 64, 'QUIT TO MENU', '#ff4d6d', 0xff4d6d, () => this.askQuit(), pw, 22);
+    if (!this.touch) this.pauseUI.add(this.add.text(W / 2, H / 2 + 246, 'P: resume', st(14, '#8a83b8')).setOrigin(0.5));
+    if (DEV) this.addButton(this.pauseUI, W / 2, H / 2 + 300, 240, 52, 'SKIP LEVEL (DEV)', '#5ff2ff', 0x5ff2ff, () => { this.togglePause(); this.levelEnd(); }, pw, 16);
     this.overUI = this.add.container(0, 0).setDepth(190).setVisible(false);
     this.overUI.add(this.add.rectangle(W / 2, H / 2, W, 330, 0x05030f, 0.82));
     this.overUI.add(this.add.text(W / 2, H / 2 - 110, 'HULL LOST', st(52, '#ff4d6d')).setOrigin(0.5));
     this.overText = this.add.text(W / 2, H / 2 - 10, '', { ...st(20), align: 'center', lineSpacing: 10 }).setOrigin(0.5);
     this.overUI.add(this.overText);
-    this.overHint = this.add.text(W / 2, H / 2 + 110, this.touch ? 'Tap to fly again' : 'Press Space to fly again', st(18, '#ffd166')).setOrigin(0.5);
-    this.overUI.add(this.overHint);
+    const ow = () => this.state === 'over' && this.time.now - this.overAt > 700;
+    this.addButton(this.overUI, W / 2 - 95, H / 2 + 108, 170, 62, 'RETRY', '#ffd166', 0xffd166, () => this.newGame(), ow, 24);
+    this.addButton(this.overUI, W / 2 + 95, H / 2 + 108, 170, 62, 'MENU', '#a49dcc', 0x8a83b8, () => this.goTitle(), ow, 24);
+    if (!this.touch) this.overUI.add(this.add.text(W / 2, H / 2 + 152, 'Space: retry    Esc: menu', st(13, '#8a83b8')).setOrigin(0.5));
   }
   hitButton(p) {
-    for (const b of this.buttons) if ((!b.when || b.when()) && Phaser.Math.Distance.Between(p.x, p.y, b.x, b.y) < b.r) { b.fn(); return true; }
+    for (const b of this.buttons) {
+      if (this.panel && b.owner !== this.panel) continue;                 // an open panel takes every tap
+      if (b.when && !b.when()) continue;
+      if (b.owner && !b.owner.visible) continue;
+      const hit = b.w ? Math.abs(p.x - b.x) < b.w / 2 + 6 && Math.abs(p.y - b.y) < b.h / 2 + 6 : Phaser.Math.Distance.Between(p.x, p.y, b.x, b.y) < b.r;
+      if (hit) { if (b.owner) Snd.play('tap'); b.fn(); return true; }
+    }
     return false;
   }
   launch(d) { this.stopDemo(); this.diff = d; this.newGame(); }
@@ -1523,8 +1649,8 @@ class Game extends Phaser.Scene {
   }
   gameOver() {
     this.state = 'over'; this.overAt = this.time.now; Mus.stop();
-    const best = this.score > this.hi; if (best) { this.hi = this.score; try { localStorage.setItem('hive-overdrive-hi', this.hi); } catch (e) {} }
-    this.overText.setText(`SCORE  ${this.score.toLocaleString()}\nREACHED LEVEL ${this.level}  (${(this.diff || 'normal').toUpperCase()})\n${best ? 'NEW BEST!' : 'BEST  ' + this.hi.toLocaleString()}`);
+    const best = this.score > this.hi; if (best) { this.hi = this.score; Save.set('overdrive-hi', this.hi); }
+    this.overText.setText(`SCORE  ${this.score.toLocaleString()}\nREACHED LEVEL ${this.level}  (${this.diff === 'normal' ? 'HARD' : 'EASY'})\n${best ? 'NEW BEST!' : 'BEST  ' + this.hi.toLocaleString()}`);
     this.overUI.setVisible(true);
   }
 
@@ -1959,7 +2085,7 @@ class Game extends Phaser.Scene {
     const m = this.mult();
     if (e.kind === 'boss') {
       const bx = e.x, by = e.y; this.boss = null;
-      if (this.level >= 12) { let had = false; try { had = localStorage.getItem('hive-secret') === '1'; localStorage.setItem('hive-secret', '1'); } catch (er) {} if (!had) this.time.delayedCall(1500, () => this.banner('SECRET SHIP', 'NIGHTWASP unlocked', '#ff2340')); }
+      if (this.level >= 12) { const had = !!Save.get('secret', 0); Save.set('secret', 1); if (!had) this.time.delayedCall(1500, () => this.banner('SECRET SHIP', 'NIGHTWASP unlocked', '#ff2340')); }
       if (e.state === 'boss') this.endPhase(e, e.phase);
       (e.parts || []).forEach(q => { if (!q.dead) { q.dead = true; q.setVisible(false); this.explode(q.x, q.y, COLORS[q.kind], 20); } });
       const pts = (5000 + this.wave * 500) * m; this.addScore(pts); this.popup(bx, by, '+' + pts.toLocaleString(), '#ffd166', 30);
@@ -2063,7 +2189,7 @@ class Game extends Phaser.Scene {
   // power-ups fill a charge; each weapon level needs one more than the last (1, 2, 3, 4)
   // the Nightwasp fires red-and-black versions of every weapon
   wtex(key) { return this.ship && this.ship.id === 'nightwasp' && this.textures.exists(key + 'R') ? key + 'R' : key; }
-  secretUnlocked() { if (SECRET_UNLOCKED_FOR_TESTING || DEV) return true; try { return localStorage.getItem('hive-secret') === '1'; } catch (e) { return false; } }
+  secretUnlocked() { if (SECRET_UNLOCKED_FOR_TESTING || DEV) return true; return !!Save.get('secret', 0); }
   capFor(w) { return this.ship && (this.ship.allMax || w === this.ship.weapon) ? 8 : 5; }
   charge(x, y) {
     if (this.power >= this.capFor(this.weapon)) { this.addScore(1000); this.popup(x, y, 'MAX POWER +1000'); return; }
