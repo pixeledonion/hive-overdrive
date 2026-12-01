@@ -40,11 +40,11 @@ const out = JavaScriptObfuscator.obfuscate(code, {
 let page = html.slice(0, game.index) + '<script>' + out + '</script>' + html.slice(game.index + game[0].length);
 // Home Screen icons: link to real files (iPhone and Android both look for these) and add a web app manifest
 page = page.replace(/<link rel="apple-touch-icon" href="data:[^"]*">/, '<link rel="apple-touch-icon" href="/apple-touch-icon.png">')
-  .replace(/<link rel="icon" type="image\/png" href="data:[^"]*">/, '<link rel="icon" type="image/png" href="/favicon-32.png">\n<link rel="manifest" href="/manifest.webmanifest">');
+  .replace(/<link rel="icon" type="image\/png" href="data:[^"]*">/, '<link rel="icon" type="image/png" href="/favicon-32.png">\n<link rel="manifest" href="/manifest.json">');
 const dist = path.join(root, 'dist');
 fs.mkdirSync(dist, { recursive: true });
 for (const f of ['apple-touch-icon.png', 'favicon-32.png', 'icon-192.png', 'icon-512.png']) fs.copyFileSync(path.join(root, 'icons', f), path.join(dist, f));
-fs.writeFileSync(path.join(dist, 'manifest.webmanifest'), JSON.stringify({
+fs.writeFileSync(path.join(dist, 'manifest.json'), JSON.stringify({
   name: 'Hive Overdrive', short_name: 'Hive Overdrive', start_url: '/', display: 'fullscreen', orientation: 'portrait',
   background_color: '#05030f', theme_color: '#05030f',
   icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png' }],
