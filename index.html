@@ -205,6 +205,23 @@ const SETTINGS = Object.assign({ music: 8, fx: 10, vibrate: true, muted: false }
 const saveSettings = () => Save.set('settings', SETTINGS);
 const VERSION = '1.0.0';
 
+// ---------- how to play (text by page; the art for each page is drawn in buildHowTo) ----------
+// [title, text, keyboard line (shown on computers only), art]
+const HOWTO = [
+  ['FLY', 'Drag anywhere to fly. Your ship follows your finger with a gap, so your thumb never hides it.\n\nYour guns fire on their own.', 'arrows or WASD to fly. P pauses, M turns sound on and off.', 'fly'],
+  ['FOCUS', 'Hold your finger still for a moment to focus. Your wings open, you slow down for fine dodging, and your gun tightens into its strongest form.\n\nThe glowing dot is your true hitbox. Only that dot can be hit.', 'hold Shift.', 'focus'],
+  ['WEAPONS AND POWER', 'Catch P to charge your weapon. Each level needs more charges, shown as pips by the weapon name.\n\nYour ship\'s own weapon climbs to level 8. Getting hit costs one level.\n\nMint is always yours. Every other colour is the Hive.', '', 'power'],
+  ['CRYSTALS AND THE HANGAR', 'Every enemy drops mint crystals. Fly near them and they pull in.\n\nAfter each boss you land in the Hangar. Spend crystals on Overclock, your ship\'s special ability, Crystal Magnet, Shield Cells, Nova Bombs and Spare Hulls.', '', 'crystals'],
+  ['PICKUPS', 'P: power charge.\nH: shield. Takes one hit for you. Hold up to 3.\nB: nova bomb. Wipes enemy bullets and hits everything on screen. Hold up to 5.\n\nTap the pink button to fire a nova bomb.', 'B fires a nova bomb.', 'pickups'],
+  ['SCORING', 'CHAIN: kill fast to build a chain. Every 8 kills raises your multiplier, up to x8.\n\nGRAZE: skim past enemy bullets for bonus points.\n\nSTING: kill enemies close to your ship for up to 5 extra crystals.', '', 'scoring'],
+  ['THE GILDER', 'Watch for a gold arrow at the edge of the screen. A line of five Gilders is about to cross.\n\nThey never shoot. They only run. Shoot down all five before any escape for a GOLD RUN: a big bonus and a shower of crystals.', '', 'gilder'],
+  ['THE BROODMOTHER', 'Every level ends with the Broodmother.\n\nFirst blast away her armour, then hit her core. Break her wings, mandibles and pods to silence their attacks.\n\nGet through a phase without being hit for a FLAWLESS bonus.', '', 'boss'],
+  ['DIFFICULTY', 'EASY: enemies break in fewer hits. The best way to learn the Hive.\n\nHARD: tougher swarms that take more hits.\n\nEither way you start with 3 hulls. Lose them all and it\'s HULL LOST.', '', 'diff'],
+];
+// ---------- credits ----------
+const CREDIT_NAME = 'YOUR NAME';   // the owner's name, as it should appear in the credits
+const LICENCE_TEXT = { phaser: "The MIT License (MIT)\n\nCopyright (c) 2024 Richard Davey, Phaser Studio Inc.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.", oxanium: "Copyright 2019 The Oxanium Project Authors (https://github.com/sevmeyer/oxanium)\n\nThis Font Software is licensed under the SIL Open Font License, Version 1.1. This license is copied below, and is also available with a FAQ at: http://scripts.sil.org/OFL\n\n\n----------------------------------------------------------- SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007 -----------------------------------------------------------\n\nPREAMBLE The goals of the Open Font License (OFL) are to stimulate worldwide development of collaborative font projects, to support the font creation efforts of academic and linguistic communities, and to provide a free and open framework in which fonts may be shared and improved in partnership with others.\n\nThe OFL allows the licensed fonts to be used, studied, modified and redistributed freely as long as they are not sold by themselves. The fonts, including any derivative works, can be bundled, embedded, redistributed and/or sold with any software provided that any reserved names are not used by derivative works. The fonts and derivatives, however, cannot be released under any other type of license. The requirement for fonts to remain under this license does not apply to any document created using the fonts or their derivatives.\n\nDEFINITIONS \"Font Software\" refers to the set of files released by the Copyright Holder(s) under this license and clearly marked as such. This may include source files, build scripts and documentation.\n\n\"Reserved Font Name\" refers to any names specified as such after the copyright statement(s).\n\n\"Original Version\" refers to the collection of Font Software components as distributed by the Copyright Holder(s).\n\n\"Modified Version\" refers to any derivative made by adding to, deleting, or substituting -- in part or in whole -- any of the components of the Original Version, by changing formats or by porting the Font Software to a new environment.\n\n\"Author\" refers to any designer, engineer, programmer, technical writer or other person who contributed to the Font Software.\n\nPERMISSION & CONDITIONS Permission is hereby granted, free of charge, to any person obtaining a copy of the Font Software, to use, study, copy, merge, embed, modify, redistribute, and sell modified and unmodified copies of the Font Software, subject to the following conditions:\n\n1) Neither the Font Software nor any of its individual components, in Original or Modified Versions, may be sold by itself.\n\n2) Original or Modified Versions of the Font Software may be bundled, redistributed and/or sold with any software, provided that each copy contains the above copyright notice and this license. These can be included either as stand-alone text files, human-readable headers or in the appropriate machine-readable metadata fields within text or binary files as long as those fields can be easily viewed by the user.\n\n3) No Modified Version of the Font Software may use the Reserved Font Name(s) unless explicit written permission is granted by the corresponding Copyright Holder. This restriction only applies to the primary font name as presented to the users.\n\n4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font Software shall not be used to promote, endorse or advertise any Modified Version, except to acknowledge the contribution(s) of the Copyright Holder(s) and the Author(s) or with their explicit written permission.\n\n5) The Font Software, modified or unmodified, in part or in whole, must be distributed entirely under this license, and must not be distributed under any other license. The requirement for fonts to remain under this license does not apply to any document created using the Font Software.\n\nTERMINATION This license becomes null and void if any of the above conditions are not met.\n\nDISCLAIMER THE FONT SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE FONT SOFTWARE." };
+
 const Snd = {
   ctx: null, master: null, muted: SETTINGS.muted, last: {}, kit: {}, kitReady: Promise.resolve(), gemStep: 0, gemT: 0,
   init() {
@@ -1126,12 +1143,13 @@ class Game extends Phaser.Scene {
       else if (k === ' ' || k === 'enter') { if (this.state === 'shop') this.closeShop(); else this.primaryAction(); }
     });
     this.input.on('pointerdown', p => {
-      if (this.panel) { this.hitButton(p); return; }
+      if (this.panel) { this.panelSwipe = { x: p.x, y: p.y }; if (this.panel.scroll) this.panel.scroll.held = true; this.hitButton(p); return; }
       if (this.state === 'title') this.swipe = { x: p.x, y: p.y };
       if (this.hitButton(p)) { this.swipe = null; return; }
       if (this.state === 'play' && !this.paused) { this.drag = { x: p.x, y: p.y }; this.stillT = 0; }
     });
     this.input.on('pointermove', p => {
+      if (this.panel && this.panel.scroll && p.isDown) { const sc = this.panel.scroll; sc.y = Phaser.Math.Clamp(sc.y + p.y - p.prevPosition.y, sc.min, 0); sc.roll.y = sc.y; return; }
       if (!this.drag || !p.isDown || this.state !== 'play' || this.paused) return;
       const dx = p.x - this.drag.x, dy = p.y - this.drag.y, big = Math.hypot(dx, dy) > 9;
       if (big) { this.stillT = 0; this.focus = false; }               // a quick drag drops out of focus
@@ -1141,7 +1159,11 @@ class Game extends Phaser.Scene {
     });
     this.input.on('pointerup', p => {
       this.drag = null; this.focus = false; this.stillT = 0;
-      if (this.panel) { this.swipe = null; return; }
+      if (this.panel) {
+        const sw = this.panelSwipe; this.panelSwipe = null; this.swipe = null;
+        if (sw && this.panel && this.panel.page && Math.abs(p.x - sw.x) > 60 && Math.abs(p.y - sw.y) < 80) this.panel.page(p.x < sw.x ? 1 : -1);   // swipe between pages
+        return;
+      }
       if (this.state === 'title' && this.titleStep === 'ship' && this.swipe) {
         const dx = p.x - this.swipe.x, onCards = Math.abs(this.swipe.y - 460) < 230;
         if (Math.abs(dx) > 50 && onCards) this.selectShip(dx < 0 ? 1 : -1);
@@ -1159,6 +1181,7 @@ class Game extends Phaser.Scene {
     const bgOn = () => { if (document.hidden) return; Snd.bg = false; if (Snd.ctx && !this.paused && !Mus.paused) Snd.ctx.resume(); };
     this.game.events.on('hidden', bgOff); this.game.events.on('visible', bgOn);
     document.addEventListener('visibilitychange', () => (document.hidden ? bgOff() : bgOn()));
+    this.input.on('wheel', (p, o, dx, dy) => { const sc = this.panel && this.panel.scroll; if (sc) { sc.held = true; sc.y = Phaser.Math.Clamp(sc.y - dy * 0.5, sc.min, 0); sc.roll.y = sc.y; } });
     addEventListener('pagehide', bgOff); addEventListener('pageshow', bgOn);
     try { const A = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.App; if (A) { A.addListener('pause', bgOff); A.addListener('resume', bgOn); } } catch (e) {}   // native app wrapper
 
@@ -1380,12 +1403,12 @@ class Game extends Phaser.Scene {
     if (this.panel) this.closePanel();
     const c = this.panel = this.add.container(0, 0).setDepth(220); c.kind = kind;
     c.add(this.add.rectangle(W / 2, H / 2, W, H, 0x05030f, 1));
-    if (kind === 'settings') this.buildSettings(c); else if (kind === 'howto') this.buildHowTo(c); else this.buildCredits(c);
-    this.addButton(c, W / 2, H - 80, 240, 64, 'BACK', '#ece8ff', 0x8a83b8, () => this.closePanel(), null, 22);
+    ({ settings: () => this.buildSettings(c), howto: () => this.buildHowTo(c), credits: () => this.buildCredits(c), licences: () => this.buildLicences(c) })[kind]();
+    this.addButton(c, W / 2, H - 80, 240, 64, 'BACK', '#ece8ff', 0x8a83b8, () => (c.backTo ? this.openPanel(c.backTo) : this.closePanel()), null, 22);
   }
   closePanel() { const c = this.panel; if (!c) return; this.buttons = this.buttons.filter(b => b.owner !== c); c.destroy(); this.panel = null; }
   panelKey(k) {
-    if (k === 'escape' || k === 'backspace' || k === 'enter' || k === ' ') { this.closePanel(); return; }
+    if (k === 'escape' || k === 'backspace' || k === 'enter' || k === ' ') { if (this.panel.backTo) this.openPanel(this.panel.backTo); else this.closePanel(); return; }
     if (this.panel.page && (k === 'arrowleft' || k === 'arrowright')) this.panel.page(k === 'arrowright' ? 1 : -1);
   }
   buildSettings(c) {
@@ -1412,13 +1435,70 @@ class Game extends Phaser.Scene {
     toggle(540, 'VIBRATION', () => SETTINGS.vibrate, v => { SETTINGS.vibrate = v; saveSettings(); }, 'In the iPhone and Android app');
     c.add(this.add.text(W / 2, H - 170, 'Hive Overdrive  v' + VERSION, st(14, '#8a83b8')).setOrigin(0.5));
   }
+  // nine short pages: swipe or tap PREV / NEXT (arrow keys on a computer)
   buildHowTo(c) {
-    c.add(this.add.text(W / 2, 110, 'HOW TO PLAY', st(44, '#5ff2ff')).setOrigin(0.5));
-    c.add(this.add.text(W / 2, 400, 'Coming next', st(20, '#8a83b8')).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 84, 'HOW TO PLAY', st(40, '#5ff2ff')).setOrigin(0.5));
+    const art = this.add.container(0, 0), title = this.add.text(W / 2, 160, '', st(28, '#ffd166')).setOrigin(0.5);
+    const body = this.add.text(W / 2, 470, '', { ...st(19), align: 'center', lineSpacing: 7, wordWrap: { width: W - 76 } }).setOrigin(0.5, 0);
+    const count = this.add.text(W / 2, 790, '', st(16, '#8a83b8')).setOrigin(0.5); c.add([art, title, body, count]);
+    const im = (k, x, y, sc = 1, rot = 0) => art.add(this.add.image(x, y, k).setScale(sc).setRotation(rot));
+    const tx = (t, x, y, size, css) => art.add(this.add.text(x, y, t, st(size, css)).setOrigin(0.5));
+    const draw = {
+      fly: () => { [-40, -20, 0, 20, 40].forEach(dx => im('bolt', 270 + dx, 250 + Math.abs(dx) * 0.8, 1.3, dx * 0.006)); im('ship_hornet', 270, 340, 1.6); art.add(this.add.circle(270, 420, 24, 0xffffff, 0.18).setStrokeStyle(2, 0xffffff, 0.5)); },
+      focus: () => { im('ship_hornet_o3', 270, 340, 1.6); art.add(this.add.image(270, 340, 'spark').setScale(0.9).setBlendMode(Phaser.BlendModes.ADD)); im('orbC', 205, 300, 1.4); im('orbC', 340, 280, 1.4); im('orbC', 320, 380, 1.4); },
+      power: () => { im('pu_P', 160, 330, 1.7); tx('SPREAD  LV 3', 350, 315, 26, '#ffd166'); tx('LV 1   LV 4   LV 8', 350, 352, 15, '#8a83b8'); },
+      crystals: () => { [[200, 270], [250, 300], [320, 265], [355, 315], [225, 350], [300, 340], [270, 245]].forEach(([x, y], i) => im('gem', x, y, 1.2, i * 0.5)); im('ship_bumble', 270, 410, 1.2); },
+      pickups: () => { im('pu_P', 150, 300, 1.4); im('pu_H', 270, 300, 1.4); im('pu_B', 390, 300, 1.4); im('bombBtn', 270, 395, 0.8); },
+      scoring: () => { tx('x3   CHAIN 21', 270, 280, 30, '#ffd166'); tx('STING x5', 270, 340, 24, '#ffd166'); tx('+10 GRAZE', 270, 392, 18, '#8a83b8'); },
+      gilder: () => { im('gwarn', 50, 330, 1.5); [150, 235, 320, 405].forEach((x, i) => im('gilder', x, 330 + Math.sin(i) * 14, 1.3, Math.PI / 2)); tx('GOLD RUN +1,000', 270, 405, 22, '#ffc21a'); },
+      boss: () => { im('boss', 270, 330, 1.1); },
+      diff: () => { [['EASY', 0x5ff2ff, '#5ff2ff', 280], ['HARD', 0xff4d6d, '#ff4d6d', 380]].forEach(([t, col, css, y]) => { art.add(this.add.rectangle(270, y, 300, 70, 0x120d33, 1).setStrokeStyle(3, col)); tx(t, 270, y, 30, css); }); },
+    };
+    let i = 0;
+    const show = () => {
+      const [t, text, key, a] = HOWTO[i]; title.setText(t); count.setText((i + 1) + ' / ' + HOWTO.length);
+      body.setText(text + (!this.touch && key ? '\n\nKeyboard: ' + key : ''));
+      art.removeAll(true); draw[a]();
+    };
+    c.page = d => { i = (i + d + HOWTO.length) % HOWTO.length; show(); Snd.play('swipe'); };
+    this.addButton(c, 105, 790, 150, 56, 'PREV', '#ece8ff', 0x8a83b8, () => c.page(-1), null, 20);
+    this.addButton(c, W - 105, 790, 150, 56, 'NEXT', '#ece8ff', 0x8a83b8, () => c.page(1), null, 20);
+    show();
+  }
+  // a column of centred text that scrolls inside a panel: drag it, use the mouse wheel, or let it roll by itself
+  scrollView(c, lines, top, bottom, auto) {
+    const roll = this.add.container(0, 0); c.add(roll);
+    let y = top + 30;
+    for (const [t, size, css, gap = 8] of lines) {
+      if (!t) { y += size; continue; }
+      const o = this.add.text(W / 2, y, t, { ...st(size, css), align: 'center', lineSpacing: 4, wordWrap: { width: W - 64 } }).setOrigin(0.5, 0); roll.add(o); y += o.height + gap;
+    }
+    const mg = this.make.graphics({}, false); mg.fillStyle(0xffffff).fillRect(0, top, W, bottom - top); roll.setMask(mg.createGeometryMask());
+    c.once('destroy', () => mg.destroy());
+    c.scroll = { roll, y: 0, min: Math.min(0, bottom - 30 - y), auto, held: false, wait: 2.5 };   // rolls after a short pause
   }
   buildCredits(c) {
-    c.add(this.add.text(W / 2, 110, 'CREDITS', st(44, '#ffd166')).setOrigin(0.5));
-    c.add(this.add.text(W / 2, 400, 'Coming next', st(20, '#8a83b8')).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 84, 'CREDITS', st(40, '#ffd166')).setOrigin(0.5));
+    const H1 = '#ff5fd2', T = '#ece8ff', D = '#8a83b8';
+    this.scrollView(c, [
+      ['HIVE OVERDRIVE', 34, '#ff5fd2'], ['', 18],
+      ['GAME BY', 15, H1, 4], [CREDIT_NAME, 24, T], ['', 14],
+      ['MADE WITH', 15, H1, 4], ['Claude (Anthropic)', 22, T], ['', 14],
+      ['ENGINE', 15, H1, 4], ['Phaser 3.80.1', 22, T, 4], ['Copyright (c) 2024 Richard Davey, Phaser Studio Inc.\nMIT Licence', 14, D], ['', 14],
+      ['TYPEFACE', 15, H1, 4], ['Oxanium', 22, T, 4], ['Copyright 2019 The Oxanium Project Authors\nSIL Open Font License 1.1', 14, D], ['', 14],
+      ['MUSIC AND SOUND', 15, H1, 4], ['Original music and sound effects,\nsynthesized in code.', 18, T], ['', 14],
+      ['WEAPON ANNOUNCER VOICE', 15, H1, 4], ['Generated with Piper text-to-speech using its US English LibriTTS voice (speaker 805), then modified with effects. The voice was trained on the LibriTTS corpus by Heiga Zen et al., licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0).', 14, D], ['', 14],
+      ['ART', 15, H1, 4], ['All ships, enemies and effects drawn in code.\nOriginal designs.', 18, T], ['', 24],
+      ['THANK YOU FOR PLAYING', 24, '#a8ffe0'], ['', 10],
+      ['(c) 2026 ' + CREDIT_NAME + '. All rights reserved.', 13, D],
+    ], 140, 760, true);
+    this.addButton(c, W / 2, 800, 220, 48, 'LICENCES', '#a49dcc', 0x8a83b8, () => this.openPanel('licences'), null, 17);
+  }
+  buildLicences(c) {
+    c.add(this.add.text(W / 2, 84, 'LICENCES', st(40, '#ffd166')).setOrigin(0.5)); c.backTo = 'credits';
+    const D = '#a49dcc';
+    this.scrollView(c, [['PHASER 3.80.1', 18, '#ff5fd2', 6], [LICENCE_TEXT.phaser, 12, D], ['', 20], ['OXANIUM FONT', 18, '#ff5fd2', 6], [LICENCE_TEXT.oxanium, 12, D], ['', 20],
+      ['LIBRITTS VOICE DATA', 18, '#ff5fd2', 6], ['LibriTTS corpus by Heiga Zen et al., licensed under Creative Commons Attribution 4.0 International (CC BY 4.0): creativecommons.org/licenses/by/4.0. The announcer clips were generated with Piper text-to-speech and modified with effects.', 12, D]], 140, 800, false);
   }
   askQuit() {
     if (this.quitArm && this.time.now < this.quitArm) { this.quitToMenu(); return; }
@@ -1607,7 +1687,7 @@ class Game extends Phaser.Scene {
     return [
       { name: 'OVERCLOCK', desc: 'Main gun fires faster', lvl: u.rate, max: 4, cost: [60, 120, 200, 320][u.rate], buy: () => u.rate++ },
       { name: this.ship.sub, desc: this.ship.subDesc, lvl: u.missile, max: 3, cost: [90, 180, 300][u.missile], buy: () => u.missile++ },
-      { name: 'GEM MAGNET', desc: 'Pull gems in from farther away', lvl: u.magnet, max: 3, cost: [40, 90, 160][u.magnet], buy: () => u.magnet++ },
+      { name: 'CRYSTAL MAGNET', desc: 'Pull crystals in from farther away', lvl: u.magnet, max: 3, cost: [40, 90, 160][u.magnet], buy: () => u.magnet++ },
       { name: 'SHIELD CELL', desc: 'Absorbs one hit. Hold up to 3', lvl: this.shield, max: 3, cost: 70, buy: () => this.shield++ },
       { name: 'NOVA BOMB', desc: 'Clears the screen. Hold up to 5', lvl: this.bombs, max: 5, cost: 60, buy: () => this.bombs++ },
       { name: 'SPARE HULL', desc: 'One extra life. Hold up to 5', lvl: this.lives, max: 5, cost: 250, buy: () => this.lives++ },
@@ -1618,8 +1698,8 @@ class Game extends Phaser.Scene {
     const c = this.shopUI = this.add.container(0, 0).setDepth(200);
     c.add(this.add.rectangle(W / 2, H / 2, W, H, 0x05030f, 0.88).setInteractive());
     c.add(this.add.text(W / 2, 110, `LEVEL ${this.level} CLEARED`, st(34, '#ffd166')).setOrigin(0.5));
-    c.add(this.add.text(W / 2, 156, 'HANGAR: spend gems on upgrades', st(16, '#8a83b8')).setOrigin(0.5));
-    c.add(this.add.text(W / 2, 200, `◆ ${this.credits} gems`, st(26, '#5ff2ff')).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 156, 'HANGAR: spend crystals on upgrades', st(16, '#8a83b8')).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 200, `◆ ${this.credits} crystals`, st(26, '#a8ffe0')).setOrigin(0.5));
     this.shopItems().forEach((it, i) => {
       const y = 280 + i * 88, maxed = it.lvl >= it.max, can = !maxed && this.credits >= it.cost;
       const card = this.add.rectangle(W / 2, y, W - 56, 76, 0x120d33, 1).setStrokeStyle(2, can ? 0x5ff2ff : 0x2a2166).setInteractive({ useHandCursor: true });
@@ -2224,6 +2304,8 @@ class Game extends Phaser.Scene {
   update(time, delta) {
     const dt = Math.min(0.05, delta / 1000);
     Mus.tick();
+    const sc = this.panel && this.panel.scroll;                           // credits roll up slowly until the player touches them
+    if (sc && sc.auto && !sc.held && (sc.wait -= dt) < 0 && sc.y > sc.min) { sc.y = Math.max(sc.min, sc.y - 32 * dt); sc.roll.y = sc.y; }
     this.beamHum(this.state === 'play' && !this.paused && !this.dead && this.beam.active);
     if (this.state !== 'play' && this.beam.active) { this.beam.active = false; this.beamG.clear(); }
     if (this.paused) return;

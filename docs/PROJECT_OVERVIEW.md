@@ -115,9 +115,30 @@ Built and play-tested on the `test/ship-select` branch, then merged. The previou
 - Other weapons stop at level 5; levels 6 to 8 cost 5, 6 and 7 power-ups. Level 8 extras: spread bolts pierce one enemy; the beam adds two side beams; pollen burst bullets pierce one enemy.
 - The weapon capsule only drops for the Nightwasp (the other ships keep their own weapon). It holds its weapon while you shoot it and cycles again when you stop.
 - The Nightwasp's shots, beam, drones, glow, booster flame, sting rings and shield bubble are in its red / reddish-purple scheme.
-- The Nightwasp is earned by beating the level 12 boss (saved on the device). `SECRET_UNLOCKED_FOR_TESTING = true` currently unlocks it for testing; set it to false to make it a real secret.
+- The Nightwasp is earned by beating the level 12 boss (saved on the device). Since release 1.0 it is a real secret; `?dev=1` unlocks it for testing.
 
 **Still to decide:** colour schemes for each ship (preview sheets were made: Hornet, Dragonfly, Bumble and Nightwasp variations).
+
+### 7. Colours, balance and the Gilder (test branches, 30 Nov to 1 Dec 2026)
+- **Colour language:** your shots, beams and crystals are a whiter mint; every enemy has its own colour and its bullets match it. A colour audit (WCAG AA contrast, colour-blind simulation) led to: Tank amber to orange `#ff7a2e`, the boss's yellow bullets to violet `#b26bff`, Splitter lime green, Drone cyan. All text passes AA contrast. Tried and rejected: green and ice friendly fire, gold friendly fire, all-green "Night green" ships.
+- **Glow:** about a third softer on everything (`GLOW = 0.65`), thinner bullet borders.
+- **Bumble balance:** focus pollen does 1.3x damage (was 1.5x), fires every 0.30 s (was 0.26 s), swells less and bursts into 80% as many bullets.
+- **Gilder:** a gold treasure-runner enemy. From wave 2 a line of 5 crosses sideways below the swarm after a gold edge warning; it never shoots. Shoot all 5 for GOLD RUN (+1,000 x multiplier and 10 crystals); if one escapes the bonus is lost. Tunable in `GILDER`.
+
+### 8. Release 1.0 (branch `release/1.0`, in progress from 1 Dec 2026)
+Launch target: Apple App Store and Google Play at $0.99. Research verdict: Apple realistically 15 to 19 December (10 December only in the best case); Google early to mid January, because a new personal account needs 12 testers opted in for 14 days. Launch plan, task backlog, store text and marketing plan were drafted by research agents (copies kept outside the repo).
+
+Done so far:
+- **Test features off:** the Nightwasp is locked until level 12 is beaten. Add `?dev=1` to the address for developer mode (level skip, secret ship, debug hooks).
+- **Works offline:** Phaser and the Oxanium font are embedded in `index.html` (decision: keep one file rather than add a `vendor/` folder).
+- **Leaving the app** pauses a game in progress and silences sound on every screen.
+- **Saving:** settings, best score, chosen ship and the secret unlock are saved on the device.
+- **Main menu:** PLAY, HOW TO PLAY, SETTINGS, CREDITS. **Settings:** sound on/off, music and sound-effect volume, vibration (for the app), version.
+- **Pause menu:** resume, how to play, settings, quit to menu. **Game over:** retry and menu; shows HARD correctly.
+- **How to play:** nine short pages with art. **Credits:** game by the owner, made with Claude (Anthropic), Phaser, Oxanium, the Piper/LibriTTS voice credit, and a licences page with the full MIT and OFL texts.
+- Shop text now says "crystals" instead of "gems".
+
+Still to do for 1.0: owner's name in the credits, story intro, ending after level 12, first-run hints, saving a run in progress, app packaging (Capacitor), icons, screenshots and store listings.
 
 ## Decisions and recommendations so far
 
