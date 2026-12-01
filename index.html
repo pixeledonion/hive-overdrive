@@ -52,7 +52,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const V = new Phaser.Math.Vector2();
 const V2 = (x, y) => new Phaser.Math.Vector2(x, y);
 
-const COLORS = { drone: 0x5ff2ff, sniper: 0xff5fd2, tank: 0xff7a2e, kamikaze: 0xff4d6d, splitter: 0xb6ff5f, mini: 0xd8ff8a, boss: 0xff5fd2, bwing: 0x5ff2ff, bjaw: 0xff5fd2, bpod: 0xff7a2e };
+const COLORS = { drone: 0x5ff2ff, sniper: 0xff5fd2, tank: 0xff7a2e, kamikaze: 0xff4d6d, splitter: 0xb6ff5f, mini: 0xd8ff8a, gilder: 0xffc21a, boss: 0xff5fd2, bwing: 0x5ff2ff, bjaw: 0xff5fd2, bpod: 0xff7a2e };
 const ENEMY = {
   drone:    { hp: 2,  score: 100, gems: 2, fire: 5.5, r: 18 },
   sniper:   { hp: 3,  score: 150, gems: 3, fire: 3.2, r: 16 },
@@ -60,12 +60,15 @@ const ENEMY = {
   kamikaze: { hp: 4,  score: 150, gems: 2, fire: 0,   r: 15 },
   splitter: { hp: 5,  score: 200, gems: 3, fire: 5,   r: 20 },
   mini:     { hp: 1,  score: 50,  gems: 1, fire: 0,   r: 10 },
+  gilder:   { hp: 3,  score: 250, gems: 2, fire: 0,   r: 17 },   // gold treasure runner: crosses the screen sideways, never shoots
   bwing:    { hp: 36, score: 800, gems: 8, fire: 2.6, r: 30 },
   bjaw:     { hp: 28, score: 700, gems: 6, fire: 1.9, r: 20 },
   bpod:     { hp: 20, score: 500, gems: 5, fire: 3.2, r: 14 },
 };
 // enemy hits to kill on Normal (Easy uses the ENEMY values above)
-const NORMAL_HP = { drone: 3, sniper: 4, splitter: 6, tank: 14 };
+const NORMAL_HP = { drone: 3, sniper: 4, splitter: 6, tank: 14, gilder: 4 };
+// Gilder runs: a line of gold runners crosses below the swarm; shoot the whole line before it escapes for a bonus
+const GILDER = { from: 2, count: 5, cross: 3.0, gap: 0.28, bonus: 1000, bonusGems: 10, warn: 1.0 };
 const PU = {
   P: { rgb: '255,209,102', hex: '#ffd166' }, S: { rgb: '255,138,61', hex: '#ff8a3d' },
   L: { rgb: '95,242,255', hex: '#5ff2ff' },  H: { rgb: '143,176,255', hex: '#8fb0ff' },
@@ -323,6 +326,8 @@ const Snd = {
       case 'spiral': this.hit('ch' + K, t, 0.25, this.fx, 1.2); this.tone(1200 + Math.random() * 600, null, 0.03, 'square', 0.015, t); break;
       case 'warn': for (let i = 0; i < 4; i++) Mus.hoover(t + i * Mus.step * 8, mtof(Mus.scale(14 + (i % 2 ? 1 : 0))), Mus.step * 6, this.fx); break;
       case 'buy': Mus.stab(t, [0, 2, 4].map(d => mtof(Mus.scale(14 + d))), this.fx); break;
+      case 'gildWarn': if (this.gap(name, 0.5)) { this.tone(1760, null, 0.07, 'triangle', 0.03, t); this.tone(2349, null, 0.1, 'triangle', 0.03, t + 0.09); } break;   // gold runners incoming
+      case 'goldRun': { const g0 = Mus.on ? Mus.nextGrid() : t; [0, 2, 4, 7, 9].forEach((d, i) => this.tone(Mus.song ? mtof(Mus.scale(14 + d)) : 784 * Math.pow(2, d / 7), null, 0.14, 'triangle', 0.04, g0 + i * 0.06)); break; }
       case 'deny': this.hit('tomL', t, 0.4, this.fx, 0.7); break;
       case 'wave': Mus.orchHit(t); break;
       case 'phase': Mus.hoover(t, mtof(Mus.scale(7)), 0.6, this.fx); this.hit('crash', t, 0.4, this.fx, 1, 0.3); break;
@@ -934,6 +939,19 @@ function makeTextures(s) {
     c.lineCap = 'round'; [[24, 6, 24, 1], [24, 42, 24, 47], [6, 24, 1, 24], [42, 24, 47, 24]].forEach(l => { c.beginPath(); c.moveTo(l[0], l[1]); c.lineTo(l[2], l[3]); c.stroke(); }); c.restore();
     glow(c, 16, 24, 7, '182,255,95'); glow(c, 32, 24, 7, '182,255,95');
   });
+  // Gilder: a honey-carrier glider - dark wings with bright gold edges around a glowing honeycomb cargo cell (drawn nose up)
+  T('gilder', 48, 40, c => {
+    const wing = [[18, 15], [3, 8], [1, 23], [17, 27]];
+    poly(c, wing, '#241602', '#ffc21a', 1.8, 8); poly(c, mirror(wing, 48), '#241602', '#ffc21a', 1.8, 8);
+    clip(c, wing, () => { c.fillStyle = 'rgba(255,194,26,0.35)'; c.fillRect(0, 14, 48, 2); c.fillRect(0, 20, 48, 2); });
+    clip(c, mirror(wing, 48), () => { c.fillStyle = 'rgba(255,194,26,0.35)'; c.fillRect(0, 14, 48, 2); c.fillRect(0, 20, 48, 2); });
+    const hx = (cx, cy, rr) => { const a = []; for (let i = 0; i < 6; i++) { const t = Math.PI / 6 + i * Math.PI / 3; a.push([cx + Math.cos(t) * rr, cy + Math.sin(t) * rr]); } return a; };
+    poly(c, hx(24, 21, 11.5), '#2e1c02', '#ffc21a', 2, 10);
+    glow(c, 24, 21, 9, '255,194,26', 0.9); poly(c, hx(24, 21, 5), '#fff0b0', '#ffd75a', 1, 4);
+    poly(c, [[24, 2], [28.5, 10], [19.5, 10]], '#ffc21a', '#ffe9a0', 1, 4);
+    poly(c, [[21, 32], [27, 32], [24, 38]], '#ffc21a');
+  });
+  T('gwarn', 34, 38, c => { glow(c, 17, 19, 17, '255,194,26', 0.5); poly(c, [[7, 4], [29, 19], [7, 34], [13, 19]], '#ffc21a', '#fff0b0', 1.8, 10); });   // edge warning chevron (points right)
   T('mini', 26, 26, c => { circle(c, 13, 13, 9, '#16260a', '#d8ff8a', 2, 8); glow(c, 13, 13, 6, '216,255,138'); });
   T('boss', 220, 130, c => {
     const g = c.createLinearGradient(0, 0, 0, 130); g.addColorStop(0, '#3a0f4e'); g.addColorStop(1, '#12051c');
@@ -1370,7 +1388,7 @@ class Game extends Phaser.Scene {
   }
   levelEnd() {
     if (this.state !== 'play' || this.dead) return;
-    this.enemies.forEach(e => { (e.extras || []).forEach(x => x.destroy()); e.destroy(); }); this.enemies = []; this.spawnQ = []; this.boss = null; this.queue = []; this.waveRunning = false;
+    this.enemies.forEach(e => { (e.extras || []).forEach(x => x.destroy()); e.destroy(); }); this.enemies = []; this.spawnQ = []; this.boss = null; this.queue = []; this.waveRunning = false; this.runs = {}; this.runId = 0;
     this.eShots.clear();
     this.banner('LEVEL CLEAR', Mus.song ? `"${Mus.song.name}" complete` : null, '#5ff2ff');
     this.state = 'clear';
@@ -1397,6 +1415,15 @@ class Game extends Phaser.Scene {
       const cols = k === 'tank' ? [1, 3, 4, 6] : [0, 1, 2, 3, 4, 5, 6, 7];
       cols.forEach((c, i) => q.push({ at: at + i * 0.13, kind: k, col: c, row: r, side, pat }));
       at += cols.length * 0.13 + 0.7;
+    }
+    // gold Gilder runs: from wave 2, one line per wave (two from wave 7), crossing just below the swarm
+    if (n >= GILDER.from) {
+      const runs = n >= 7 ? 2 : 1;
+      for (let k = 0; k < runs; k++) {
+        const side = (n + k) % 2 ? 1 : -1, y = rand(415, 470), t0 = at + 0.4 + k * 4.2, id = 'r' + n + '_' + k;
+        q.push({ at: t0, kind: 'gwarn', side, y });
+        for (let i = 0; i < GILDER.count; i++) q.push({ at: t0 + GILDER.warn + i * GILDER.gap, kind: 'gilder', side, y, run: id, idx: i });
+      }
     }
     // red kamikazes come in packs that grow with each wave
     const packs = n === 1 ? 1 : 2 + Math.floor(n / 2), size = Math.min(7, 3 + Math.floor(n / 2)), gap = 2.4 - Math.min(1.1, n * 0.09);
@@ -1500,9 +1527,9 @@ class Game extends Phaser.Scene {
     this.tweens.add({ targets: r, scale: s, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: () => r.destroy() });
   }
   flash(a) { this.tweens.killTweensOf(this.flashRect); this.flashRect.setAlpha(a); this.tweens.add({ targets: this.flashRect, alpha: 0, duration: 450 }); }
-  popup(x, y, str, color = '#ffd166', size = 18) {
+  popup(x, y, str, color = '#ffd166', size = 18, dur = 850) {
     const t = this.add.text(x, y, str, st(size, color)).setOrigin(0.5).setDepth(120);
-    this.tweens.add({ targets: t, y: y - 50, alpha: 0, duration: 850, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
+    this.tweens.add({ targets: t, y: y - 50, alpha: 0, duration: dur, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
   }
   banner(a, b, color = '#ffd166') {
     const t1 = this.add.text(W / 2, H * 0.42, a, st(54, color)).setOrigin(0.5).setDepth(130).setAlpha(0).setScale(1.4);
@@ -1760,6 +1787,11 @@ class Game extends Phaser.Scene {
   }
   spawn(q) {
     if (q.kind === 'boss') return this.spawnBoss();
+    if (q.kind === 'gwarn') {                                         // blink a gold chevron at the edge they will enter from
+      const w = this.add.image(q.side > 0 ? 24 : W - 24, q.y, 'gwarn').setDepth(40).setFlipX(q.side < 0).setBlendMode(Phaser.BlendModes.ADD).setScale(1.5);
+      this.tweens.add({ targets: w, alpha: 0.35, x: w.x + q.side * 8, duration: 125, yoyo: true, repeat: 3, onComplete: () => w.destroy() });
+      Snd.play('gildWarn'); return null;
+    }
     const s = ENEMY[q.kind], hpScale = 1 + (this.wave - 1) * 0.1, baseHp = this.diff === 'normal' && NORMAL_HP[q.kind] ? NORMAL_HP[q.kind] : s.hp;
     const e = this.add.image(-100, -100, q.kind).setDepth(10);
     Object.assign(e, { kind: q.kind, hp: baseHp * hpScale, rx: s.r, ry: s.r, t: 0, flash: -1, fireT: s.fire * (0.5 + Math.random()), seed: Math.random() * 6 });
@@ -1767,6 +1799,11 @@ class Game extends Phaser.Scene {
       e.col = q.col; e.row = q.row; e.state = 'enter';
       e.path = this.makeEntry(q.side, q.pat, this.slot(q.col, q.row)); e.plen = e.path.getLength(); e.pt = 0; e.speed = 380;
       e.path.getPoint(0, V); e.setPosition(V.x, V.y);
+    } else if (q.kind === 'gilder') {
+      e.state = 'glide'; e.side = q.side; e.baseY = q.y; e.run = q.run; e.seed = q.idx * 0.7;
+      e.vx = q.side * (W + 100) / GILDER.cross; e.setPosition(q.side > 0 ? -40 : W + 40, q.y); e.rotation = q.side * Math.PI / 2;
+      this.runs = this.runs || {};
+      const R = this.runs[q.run] || (this.runs[q.run] = { n: GILDER.count, killed: 0, escaped: false }); R.spawned = (R.spawned || 0) + 1;
     } else if (q.kind === 'kamikaze') {
       e.state = 'kami'; e.setPosition(q.x !== undefined ? q.x : rand(40, W - 40), -30); e.vx = 0; e.vy = 140;
     }
@@ -1943,6 +1980,17 @@ class Game extends Phaser.Scene {
     else if (r < 0.08 * boost) this.drop(e.x, e.y, 'H');
     else if (r < 0.092 * boost) this.drop(e.x, e.y, 'B');
     if (e.kind === 'splitter') { this.spawnMini(e.x - 12, e.y, -1); this.spawnMini(e.x + 12, e.y, 1); }
+    if (e.kind === 'gilder') {                                         // the whole line shot down: gold run bonus
+      const R = this.runs && this.runs[e.run];
+      if (R && !R.escaped && ++R.killed === R.n) {
+        const pts = GILDER.bonus * m; this.addScore(pts);
+        { const t = this.add.text(Phaser.Math.Clamp(e.x, 175, W - 175), e.y - 34, 'GOLD RUN +' + pts.toLocaleString(), st(28, '#ffc21a')).setOrigin(0.5).setDepth(120).setScale(0.6);
+          this.tweens.add({ targets: t, scale: 1, duration: 180, ease: 'Back.easeOut' });
+          this.tweens.add({ targets: t, y: t.y - 50, alpha: 0, delay: 900, duration: 700, ease: 'Cubic.easeIn', onComplete: () => t.destroy() }); }   // pops in, holds, then floats away
+        this.shock(e.x, e.y, COLORS.gilder, 2); for (let i = 0; i < GILDER.bonusGems; i++) this.drop(e.x + rand(-30, 30), e.y, 'gem');
+        Snd.play('goldRun');
+      }
+    }
   }
   drop(x, y, kind) {
     const p = this.pickups.get(); if (!p) return;
@@ -2178,6 +2226,15 @@ class Game extends Phaser.Scene {
               else { this.ring(e.x, e.y, 8, 150, this.t, 'orbP'); Snd.play('tankFire'); }
               this.bossFire = false;
             }
+          }
+          break;
+        }
+        case 'glide': {                                               // gold runner: skims sideways in a gentle wave, escapes off the far side
+          e.x += e.vx * dt; e.y = e.baseY + Math.sin(e.t * 3.2 + e.seed) * 20;
+          e.rotation = e.side * Math.PI / 2 + Math.cos(e.t * 3.2 + e.seed) * 0.18 * e.side;
+          if ((e.side > 0 && e.x > W + 44) || (e.side < 0 && e.x < -44)) {
+            e.gone = true; const R = this.runs && this.runs[e.run];
+            if (R && !R.escaped) { R.escaped = true; this.popup(e.side > 0 ? W - 64 : 64, e.baseY - 40, 'ESCAPED', '#8a83b8', 15, 1200); }
           }
           break;
         }
