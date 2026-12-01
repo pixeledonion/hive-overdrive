@@ -136,7 +136,7 @@ Done so far:
 - **Saving:** settings, best score, chosen ship and the secret unlock are saved on the device.
 - **Main menu:** PLAY, HOW TO PLAY, SETTINGS, CREDITS. **Settings:** sound on/off, music and sound-effect volume, vibration (for the app), version.
 - **Pause menu:** resume, how to play, settings, quit to menu. **Game over:** retry and menu; shows HARD correctly.
-- **How to play:** nine short pages with art. **Credits:** game by Derrick Sandy, © 2026 Derrick Sandy (all rights reserved), made with Claude (Anthropic), Phaser, Oxanium, the Piper/LibriTTS voice credit, and a licences page with the full MIT and OFL texts.
+- **How to play:** nine short pages with art. **Credits:** game by DELSAND, © 2026 DELSAND (all rights reserved), made with Claude (Anthropic), Phaser, Oxanium, the Piper/LibriTTS voice credit, and a licences page with the full MIT and OFL texts.
 - Shop text now says "crystals" instead of "gems".
 - **Story intro:** four tap-through screens shown on first launch (SKIP to leave), replayable from STORY on the menu.
 - **Ending:** beating the level 12 boss shows the ending (the Hive goes dark, light returns, the Nightwasp reveal the first time), then THANKS FOR PLAYING with KEEP FLYING (on to level 13), CREDITS and MENU.
