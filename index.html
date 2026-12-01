@@ -198,7 +198,7 @@ async function renderKit(sr) {
 const Snd = {
   ctx: null, master: null, muted: false, last: {}, kit: {}, kitReady: Promise.resolve(), gemStep: 0, gemT: 0,
   init() {
-    if (this.ctx) { if (this.ctx.state === 'suspended' && !Mus.paused) this.ctx.resume(); return; }
+    if (this.ctx) { if (this.ctx.state === 'suspended' && !Mus.paused && !this.bg) this.ctx.resume(); return; }
     try {
       const A = window.AudioContext || window.webkitAudioContext, c = this.ctx = new A();
       const comp = c.createDynamicsCompressor(); comp.threshold.value = -10; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.15;
@@ -1129,7 +1129,15 @@ class Game extends Phaser.Scene {
       }
       this.swipe = null;
     });
-    this.game.events.on('hidden', () => { if (this.state === 'play' && !this.paused) this.togglePause(); });
+    // Leaving the app (home button, app switcher, phone call, locked screen): pause a game in progress and silence
+    // all sound on every screen. The music runs on the audio clock, so it picks up exactly where it stopped.
+    // Coming back: menus resume their music; a paused game stays paused until the player taps.
+    const bgOff = () => { Snd.bg = true; if (this.state === 'play' && !this.paused) this.togglePause(); if (Snd.ctx && Snd.ctx.state === 'running') Snd.ctx.suspend(); };
+    const bgOn = () => { if (document.hidden) return; Snd.bg = false; if (Snd.ctx && !this.paused && !Mus.paused) Snd.ctx.resume(); };
+    this.game.events.on('hidden', bgOff); this.game.events.on('visible', bgOn);
+    document.addEventListener('visibilitychange', () => (document.hidden ? bgOff() : bgOn()));
+    addEventListener('pagehide', bgOff); addEventListener('pageshow', bgOn);
+    try { const A = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.App; if (A) { A.addListener('pause', bgOff); A.addListener('resume', bgOn); } } catch (e) {}   // native app wrapper
 
     this.target = { x: W / 2, y: H - 260 }; this.vel = { x: 0, y: 0 }; this.tilt = 0;
     document.getElementById('boot')?.remove();
@@ -1354,7 +1362,7 @@ class Game extends Phaser.Scene {
   togglePause() {
     if (this.state !== 'play' || this.dead) return;
     this.paused = !this.paused; this.pauseUI.setVisible(this.paused);
-    Mus.paused = this.paused; if (Snd.ctx) { if (this.paused) Snd.ctx.suspend(); else Snd.ctx.resume(); }
+    Mus.paused = this.paused; if (Snd.ctx) { if (this.paused) Snd.ctx.suspend(); else if (!Snd.bg) Snd.ctx.resume(); }
     this.drag = null;
   }
   toggleMute() { Snd.setMuted(!Snd.muted); this.hud.mute.setText(Snd.muted ? '×' : '♪'); }
