@@ -42,6 +42,7 @@ let page = html.slice(0, game.index) + '<script>' + out + '</script>' + html.sli
 page = page.replace(/<link rel="apple-touch-icon" href="data:[^"]*">/, '<link rel="apple-touch-icon" href="/apple-touch-icon.png">')
   .replace(/<link rel="icon" type="image\/png" href="data:[^"]*">/, '<link rel="icon" type="image/png" href="/favicon-32.png">\n<link rel="manifest" href="/manifest.json">');
 const dist = path.join(root, 'dist');
+fs.rmSync(dist, { recursive: true, force: true });   // start clean, so old files never linger
 fs.mkdirSync(dist, { recursive: true });
 for (const f of ['apple-touch-icon.png', 'favicon-32.png', 'icon-192.png', 'icon-512.png']) fs.copyFileSync(path.join(root, 'icons', f), path.join(dist, f));
 fs.writeFileSync(path.join(dist, 'manifest.json'), JSON.stringify({
