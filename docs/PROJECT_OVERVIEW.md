@@ -110,7 +110,7 @@ Built and play-tested on the `test/ship-select` branch, then merged. The previou
 |---|---|---|---|---|
 | Hornet No. 01 | Amber swept delta with canards | Spread Shot | Spread only | Seeker Pods (homing missiles) |
 | Dragonfly No. 02 | White and cyan needle, two wing pairs | Laser Beam | Laser only | Homing Lasers (curving, piercing darts) |
-| Bumble No. 03 | "Shellback": striped wing-cases open over a glowing core | Pollen Burst | Pollen only | Orbit Drones (circle, fire, block normal bullets) |
+| Bumble No. 03 | "Shellback": striped wing-cases open over a glowing core | Pollen Burst | Pollen only | Honey Trackers (homing blobs that splash and slow enemies; replaced Orbit Drones on 2 Dec 2026) |
 | Nightwasp No. 00 (secret) | Black and neon red, two long forward towers around a red energy channel | Starts with Spread | All weapons | Full Arsenal (all three abilities) |
 
 - Other weapons stop at level 5; levels 6 to 8 cost 5, 6 and 7 power-ups. Level 8 extras: spread bolts pierce one enemy; the beam adds two side beams; pollen burst bullets pierce one enemy.
@@ -160,6 +160,8 @@ Done so far:
   - Shop prices are 3x: Overclock 180/360/600/960, ship ability 270/540/900, Crystal Magnet 120/270/480, Nova Bomb 180, Spare Hull 750.
   - Each crystal picked up adds 15 points (`CRYSTAL_POINTS`).
 - **Left-handed mode** in Settings: nova bomb bottom-left, lives and weapon readout bottom-right.
+
+- **Bumble's ability is now Honey Trackers** (Orbit Drones removed): slow, wobbling mint-and-honey blobs launch from the sides, curve onto the nearest enemy and pop in a sticky splash that does a little damage nearby and slows every enemy it touches for 2.5 seconds (half speed, including their firing; the boss and its parts three-quarter speed). Level 1: one every 1.5 s; level 2: one every 1.1 s; level 3: two at a time. The Nightwasp's Full Arsenal uses them too.
 
 Still to do for 1.0: app packaging (Capacitor), haptics, Android back button, safe-area check on notched phones, icons, screenshots and store listings.
 
