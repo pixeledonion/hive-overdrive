@@ -61,7 +61,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const V = new Phaser.Math.Vector2();
 const V2 = (x, y) => new Phaser.Math.Vector2(x, y);
 
-const COLORS = { drone: 0x5ff2ff, sniper: 0xff5fd2, tank: 0xff7a2e, kamikaze: 0xff4d6d, splitter: 0xb6ff5f, mini: 0xd8ff8a, gilder: 0xffc21a, boss: 0xff5fd2, bwing: 0x5ff2ff, bjaw: 0xff5fd2, bpod: 0xff7a2e };
+const COLORS = { drone: 0x3fb6ff, sniper: 0xff5fd2, tank: 0xff7a2e, kamikaze: 0xff4d6d, splitter: 0xb6ff5f, mini: 0xd8ff8a, gilder: 0xffc21a, boss: 0xff5fd2, bwing: 0x5ff2ff, bjaw: 0xff5fd2, bpod: 0xff7a2e };
 const ENEMY = {
   drone:    { hp: 2,  score: 100, gems: 2, fire: 5.5, r: 18 },
   sniper:   { hp: 3,  score: 150, gems: 3, fire: 3.2, r: 16 },
@@ -69,15 +69,15 @@ const ENEMY = {
   kamikaze: { hp: 4,  score: 150, gems: 2, fire: 0,   r: 15 },
   splitter: { hp: 5,  score: 200, gems: 3, fire: 5,   r: 20 },
   mini:     { hp: 1,  score: 50,  gems: 1, fire: 0,   r: 10 },
-  gilder:   { hp: 3,  score: 250, gems: 2, fire: 0,   r: 17 },   // gold treasure runner: crosses the screen sideways, never shoots
+  gilder:   { hp: 3,  score: 250, gems: 2, fire: 0,   r: 17 },   // gold treasure runner: swoops across the screen, dropping one gold teardrop each
   bwing:    { hp: 36, score: 800, gems: 8, fire: 2.6, r: 30 },
   bjaw:     { hp: 28, score: 700, gems: 6, fire: 1.9, r: 20 },
   bpod:     { hp: 20, score: 500, gems: 5, fire: 3.2, r: 14 },
 };
 // enemy hits to kill on Normal (Easy uses the ENEMY values above)
 const NORMAL_HP = { drone: 3, sniper: 4, splitter: 6, tank: 14, gilder: 4 };
-// Gilder runs: a line of gold runners crosses below the swarm; shoot the whole line before it escapes for a bonus
-const GILDER = { from: 2, count: 5, cross: 3.0, gap: 0.28, bonus: 1000, bonusGems: 10, warn: 1.0 };
+// Gilder runs: a line of gold runners swoops across below the swarm, each dropping a gold teardrop; shoot the whole line before it escapes for a bonus
+const GILDER = { from: 2, count: 5, cross: 2.3, gap: 0.24, swoop: 46, shotSpeed: 210, bonus: 1000, bonusGems: 10, warn: 1.0 };
 const PU = {
   P: { rgb: '255,209,102', hex: '#ffd166' }, S: { rgb: '255,138,61', hex: '#ff8a3d' },
   L: { rgb: '95,242,255', hex: '#5ff2ff' },  H: { rgb: '143,176,255', hex: '#8fb0ff' },
@@ -229,7 +229,7 @@ const HOWTO = [
   ['CRYSTALS AND THE HANGAR', 'Every enemy drops mint crystals. Fly near them and they pull in.\n\nAfter each boss you land in the Hangar. Spend crystals on Overclock, your ship\'s special ability, Crystal Magnet, Shield Cells, Nova Bombs and Spare Hulls.', '', 'crystals'],
   ['PICKUPS', 'P: power charge.\nH: shield. Takes one hit for you. Hold up to 3.\nB: nova bomb. Wipes enemy bullets and hits everything on screen. Hold up to 5.\n\nTap the pink button to fire a nova bomb.', 'B fires a nova bomb.', 'pickups'],
   ['SCORING', 'CHAIN: kill fast to build a chain. Every 8 kills raises your multiplier, up to x8.\n\nGRAZE: skim past enemy bullets for bonus points.\n\nSTING: kill enemies close to your ship for up to 5 extra crystals.', '', 'scoring'],
-  ['THE GILDER', 'Watch for a gold arrow at the edge of the screen. A line of five Gilders is about to cross.\n\nThey never shoot. They only run. Shoot down all five before any escape for a GOLD RUN: a big bonus and a shower of crystals.', '', 'gilder'],
+  ['THE GILDER', 'Watch for a gold arrow at the edge of the screen. A line of five Gilders is about to cross.\n\nEach one drops a gold teardrop as it passes, so dodge as you chase. Shoot down all five before any escape for a GOLD RUN: a big bonus and a shower of crystals.', '', 'gilder'],
   ['THE BROODMOTHER', 'Every level ends with the Broodmother.\n\nFirst blast away her armour, then hit her core. Break her wings, mandibles and pods to silence their attacks.\n\nGet through a phase without being hit for a FLAWLESS bonus.', '', 'boss'],
   ['DIFFICULTY', 'EASY: enemies break in fewer hits. The best way to learn the Hive.\n\nHARD: tougher swarms that take more hits.\n\nEither way you start with 3 hulls. Lose them all and it\'s HULL LOST.', '', 'diff'],
 ];
@@ -837,7 +837,9 @@ function makeTextures(s) {
   const orb = (k, rgb, edge) => T(k, 22, 22, c => { glow(c, 11, 11, 11, rgb, 0.95); circle(c, 11, 11, 5.2, null, edge, 1.4, 3); circle(c, 11, 11, 3.6, '#ffffff'); });   // strong border in the bullet's colour
   orb('orbP', '255,95,210', '#e0189a'); orb('orbY', '178,107,255', '#8a3dff'); orb('orbB', '110,170,255', '#1f5fff');
   // swarm enemies fire bullets in their own colour, so you can tell which enemy fired them
-  orb('orbC', '95,242,255', '#0aa6c8'); orb('orbA', '255,122,46', '#c84400'); orb('orbG', '182,255,95', '#3fae0a');
+  orb('orbC', '63,182,255', '#1475d6');   // blue, like the drone
+  orb('orbA', '255,122,46', '#c84400'); orb('orbG', '182,255,95', '#3fae0a');
+  T('drop', 14, 22, c => { glow(c, 7, 13, 9, '255,194,26', 0.9); c.save(); c.shadowColor = '#ffc21a'; c.shadowBlur = 4; c.beginPath(); c.moveTo(7, 2); c.quadraticCurveTo(12, 12, 11, 15); c.arc(7, 15, 4, 0, Math.PI); c.quadraticCurveTo(2, 12, 7, 2); c.closePath(); c.fillStyle = '#fff3c4'; c.fill(); c.strokeStyle = '#d99a00'; c.lineWidth = 1.4; c.stroke(); c.restore(); });   // the Gilder's gold teardrop
   T('needle', 12, 26, c => { c.shadowColor = '#ff5fd2'; c.shadowBlur = 5; path(c, [[6, 1], [9, 13], [6, 25], [3, 13]]); c.fillStyle = '#ffe0f6'; c.fill(); c.shadowBlur = 2; c.strokeStyle = '#e0189a'; c.lineWidth = 1.3; c.stroke(); });
   T('gem', 28, 32, c => {                                             // mint crystals with a soft glowing halo
     glow(c, 14, 15, 14, '168,255,224', 0.55);
@@ -997,11 +999,11 @@ function makeTextures(s) {
   // enemies
   T('drone', 44, 40, c => {
     const wing = [[12, 12], [2, 4], [1, 20], [10, 26]];
-    poly(c, wing, '#0e1b3a', '#5ff2ff'); poly(c, mirror(wing, 44), '#0e1b3a', '#5ff2ff');
+    poly(c, wing, '#0e1b3a', '#3fb6ff'); poly(c, mirror(wing, 44), '#0e1b3a', '#3fb6ff');
     c.save(); c.beginPath(); c.ellipse(22, 18, 12, 13, 0, 0, Math.PI * 2); c.fillStyle = '#0e1b3a'; c.fill();
-    c.shadowColor = '#5ff2ff'; c.shadowBlur = 8; c.strokeStyle = '#5ff2ff'; c.lineWidth = 2; c.stroke();
+    c.shadowColor = '#3fb6ff'; c.shadowBlur = 8; c.strokeStyle = '#3fb6ff'; c.lineWidth = 2; c.stroke();
     c.lineWidth = 2.5; c.lineCap = 'round'; c.beginPath(); c.moveTo(17, 30); c.lineTo(15, 37); c.moveTo(27, 30); c.lineTo(29, 37); c.stroke(); c.restore();
-    glow(c, 22, 19, 9, '95,242,255', 0.9); circle(c, 22, 19, 2.6, '#ffffff');
+    glow(c, 22, 19, 9, '63,182,255', 0.9); circle(c, 22, 19, 2.6, '#ffffff');
   });
   T('sniper', 36, 48, c => {
     const fin = [[7, 18], [0, 32], [11, 28]];
@@ -1879,7 +1881,7 @@ class Game extends Phaser.Scene {
 
   // ---------- flow ----------
   newGame(resume) {
-    this.titleUI.setVisible(false); this.overUI.setVisible(false); this.hudC.setVisible(true);
+    this.titleUI.setVisible(false); this.overUI.setVisible(false); this.hudC.setVisible(true); this.lights.setVisible(false);
     Object.assign(this, { state: 'play', score: 0, lives: 3, shield: 0, bombs: 2, power: 1, pcharge: 0, weapon: SHIPS[this.shipSel].weapon, credits: 0,
       combo: 0, comboT: 0, level: this.lvlSel, wave: 1 + (this.lvlSel - 1) * 3, invuln: 1, dead: false, paused: false, boss: null, fireT: 0, missT: 0.5, diveT: 3, waveRunning: false });
     this.up = { rate: 0, missile: 0, magnet: 0 };
@@ -2328,7 +2330,7 @@ class Game extends Phaser.Scene {
       e.path = this.makeEntry(q.side, q.pat, this.slot(q.col, q.row)); e.plen = e.path.getLength(); e.pt = 0; e.speed = 380;
       e.path.getPoint(0, V); e.setPosition(V.x, V.y);
     } else if (q.kind === 'gilder') {
-      e.state = 'glide'; e.side = q.side; e.baseY = q.y; e.run = q.run; e.seed = q.idx * 0.7;
+      e.state = 'glide'; e.side = q.side; e.baseY = q.y; e.run = q.run; e.seed = q.idx * 0.7; e.dropX = rand(90, W - 90);
       e.vx = q.side * (W + 100) / GILDER.cross; e.setPosition(q.side > 0 ? -40 : W + 40, q.y); e.rotation = q.side * Math.PI / 2;
       this.runs = this.runs || {};
       const R = this.runs[q.run] || (this.runs[q.run] = { n: GILDER.count, killed: 0, escaped: false }); R.spawned = (R.spawned || 0) + 1;
@@ -2763,8 +2765,9 @@ class Game extends Phaser.Scene {
           break;
         }
         case 'glide': {                                               // gold runner: skims sideways in a gentle wave, escapes off the far side
-          e.x += e.vx * dt; e.y = e.baseY + Math.sin(e.t * 3.2 + e.seed) * 20;
-          e.rotation = e.side * Math.PI / 2 + Math.cos(e.t * 3.2 + e.seed) * 0.18 * e.side;
+          e.x += e.vx * dt; e.y = e.baseY + Math.sin(e.t * 4.2 + e.seed) * GILDER.swoop;      // bigger, quicker swoops up and down
+          e.rotation = e.side * Math.PI / 2 + Math.cos(e.t * 4.2 + e.seed) * 0.32 * e.side;
+          if (!e.dropped && !this.dead && (e.side > 0 ? e.x > e.dropX : e.x < e.dropX)) { e.dropped = true; this.eShot(e.x, e.y + 12, Math.PI / 2, GILDER.shotSpeed, 'drop'); }   // one gold teardrop as it passes
           if ((e.side > 0 && e.x > W + 44) || (e.side < 0 && e.x < -44)) {
             e.gone = true; const R = this.runs && this.runs[e.run];
             if (R && !R.escaped) { R.escaped = true; this.popup(e.side > 0 ? W - 64 : 64, e.baseY - 40, 'ESCAPED', '#8a83b8', 15, 1200); }
