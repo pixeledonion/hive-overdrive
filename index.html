@@ -91,6 +91,8 @@ const WEAPON_CAPSULE = true;
 const FRIENDLY_MINT = true;
 // the secret ship is earned by beating the level 12 boss (switch on here, or use ?dev=1, to test it)
 const SECRET_UNLOCKED_FOR_TESTING = false;
+// TEMPORARY play test: the Bumble starts with Honey Trackers at this upgrade level (0 = off). Must be 0 before deploying.
+const TEST_BUMBLE_HONEY = 1;
 // developer mode: add ?dev=1 to the address for the level-skip key/button, the secret ship and the debug hooks (off for players)
 const DEV = /[?&]dev=1(&|$)/.test(location.search);
 // weapon numbers by power level 1-8 (levels 6-8 only for a ship's own weapon)
@@ -1928,6 +1930,7 @@ class Game extends Phaser.Scene {
     (this.orbits || []).forEach(o => o.destroy()); this.orbits = [];
     this.target = { x: W / 2, y: H - 220 }; this.vel = { x: 0, y: 0 };
     this.thrust.start();
+    if (!resume && TEST_BUMBLE_HONEY && this.ship.id === 'bumble') this.up.missile = TEST_BUMBLE_HONEY;   // temporary play test
     if (resume) return;
     this.runToken = null; if (LB.ok()) LB.ticket(this.level, 0).then(t => { this.runToken = t; });   // a signed run ticket for posting a score later
     this.startLevel(); this.firstHints();
