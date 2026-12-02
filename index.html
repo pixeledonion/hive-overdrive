@@ -78,8 +78,10 @@ const ENEMY = {
 // enemy hits to kill on Normal (Easy uses the ENEMY values above)
 const NORMAL_HP = { drone: 3, sniper: 4, splitter: 6, tank: 14, gilder: 4 };
 // Gilder runs: a line of gold runners swoops across below the swarm, each dropping a gold capsule; shoot the whole line before it escapes for a bonus
-// level 1 is a gentler warm-up (both difficulties): slower enemy fire and dives, smaller red kamikaze packs, a weaker first boss
-const LEVEL1_EASE = { fire: 0.75, dive: 1.35, kamiPacks: 1, kamiSize: 1, boss: 0.8 };
+// level 1 is a gentler warm-up (both difficulties): slower enemy fire and dives, smaller red kamikaze packs, a weaker first boss,
+// only 2 waves before the boss, and a calm start (no shots, dives or kamikazes for the first 10 seconds).
+// Snipers join from wave 3 and the gold Gilders from level 2, so level 1 is just drones and kamikazes.
+const LEVEL1_EASE = { fire: 0.75, dive: 1.35, kamiPacks: 1, kamiSize: 1, boss: 0.8, waves: 2, calm: 10 };
 const GILDER = { from: 2, count: 5, cross: 2.3, gap: 0.24, swoop: 46, shotSpeed: 210, bonus: 1000, bonusGems: 10, warn: 1.0 };
 const PU = {
   P: { rgb: '255,209,102', hex: '#ffd166' }, S: { rgb: '255,138,61', hex: '#ff8a3d' },
@@ -2040,7 +2042,7 @@ class Game extends Phaser.Scene {
     let at = 0.5;
     for (let r = 0; r < rows; r++) {
       let k = 'drone';
-      if (r === 0 && n >= 2) k = 'sniper';
+      if (r === 0 && n >= 3) k = 'sniper';
       if (r === 1 && n >= 3) k = 'tank';
       if (r === 2 && n >= 5) k = 'splitter';
       if (r === 3 && n >= 6) k = 'sniper';
@@ -2050,7 +2052,7 @@ class Game extends Phaser.Scene {
       at += cols.length * 0.13 + 0.7;
     }
     // gold Gilder runs: from wave 2, one line per wave (two from wave 7), crossing just below the swarm
-    if (n >= GILDER.from) {
+    if (n >= GILDER.from && this.level >= 2) {
       const runs = n >= 7 ? 2 : 1;
       for (let k = 0; k < runs; k++) {
         const side = (n + k) % 2 ? 1 : -1, y = rand(415, 470), t0 = at + 0.4 + k * 4.2, id = 'r' + n + '_' + k;
@@ -2063,15 +2065,19 @@ class Game extends Phaser.Scene {
     const packs = n === 1 ? 1 : 2 + Math.floor(n / 2) - ease.kamiPacks, size = Math.min(7, 3 + Math.floor(n / 2)) - ease.kamiSize, gap = 2.4 - Math.min(1.1, n * 0.09);
     for (let k = 0; k < packs; k++) {
       const cx = rand(110, W - 110);
-      for (let i = 0; i < size; i++) q.push({ at: at + 1.2 + k * gap + i * 0.12, kind: 'kamikaze', x: Phaser.Math.Clamp(cx + (i - (size - 1) / 2) * 42, 30, W - 30) });
+      const t0 = this.level === 1 && n === 1 ? Math.max(at + 1.2, LEVEL1_EASE.calm) : at + 1.2;   // level 1's first wave: kamikazes wait for the calm start to end
+      for (let i = 0; i < size; i++) q.push({ at: t0 + k * gap + i * 0.12, kind: 'kamikaze', x: Phaser.Math.Clamp(cx + (i - (size - 1) / 2) * 42, 30, W - 30) });
     }
     return q.sort((a, b) => a.at - b.at);
   }
+  // level 1, wave 1: the first seconds are calm so new players can learn to fly before anything shoots
+  calmStart() { return this.level === 1 && this.wave === 1 && this.waveTime < LEVEL1_EASE.calm; }
   nextWave() {
     if (this.state !== 'play' || this.dead || this.boss) return;
     const song = Mus.song;
     if (!song || song.isBoss) return;
     if (Mus.beat() / 4 > NORMAL_PLAN.length - 6) { Mus.jumpNext = true; return; }   // near the end: go straight to the boss
+    if (this.level === 1 && this.wave >= LEVEL1_EASE.waves) { Mus.jumpNext = true; return; }   // level 1 is short: the boss after 2 waves
     this.wave++; this.startWave();
   }
   // Runs when each 16th note is heard: beat pulse, and the boss when the boss track starts
@@ -2829,12 +2835,12 @@ class Game extends Phaser.Scene {
     this.diveT -= dt;
     if (this.diveT <= 0) {
       this.diveT = Math.max(0.8, 3.2 - this.wave * 0.22) * rand(0.7, 1.3) * (this.level === 1 ? LEVEL1_EASE.dive : 1);
-      const c = this.enemies.filter(e => !e.dead && e.state === 'form' && e.y > 0 && (e.kind === 'drone' || e.kind === 'splitter' || (e.kind === 'sniper' && this.wave >= 5)));
+      const c = this.calmStart() ? [] : this.enemies.filter(e => !e.dead && e.state === 'form' && e.y > 0 && (e.kind === 'drone' || e.kind === 'splitter' || (e.kind === 'sniper' && this.wave >= 5)));
       if (c.length && !this.dead) this.startDive(Phaser.Utils.Array.GetRandom(c));
     }
 
     // ---- enemies
-    const wf = this.waveF * (this.level === 1 ? LEVEL1_EASE.fire : 1), dtR = dt;
+    const wf = this.waveF * (this.level === 1 ? LEVEL1_EASE.fire : 1), dtR = dt, calm = this.calmStart();
     for (const e of this.enemies) {
       if (e.dead) continue;
       const dt = e.slowT > 0 ? dtR * (e.kind === 'boss' || e.host ? 0.75 : 0.5) : dtR;   // honey-slowed enemies move and fire slower
@@ -2855,7 +2861,7 @@ class Game extends Phaser.Scene {
           const s = this.slot(e.col, e.row), f = Math.min(1, dt * 4);
           e.x += (s.x - e.x) * f; e.y += (s.y - e.y) * f;
           e.rotation = Phaser.Math.Angle.Wrap(e.rotation) * (1 - Math.min(1, dt * 8));
-          if (e.y > 40) { e.fireT -= dt * wf; if (e.fireT <= 0) { e.fireT = ENEMY[e.kind].fire * rand(0.6, 1.5); this.enemyFire(e); } }
+          if (e.y > 40 && !calm) { e.fireT -= dt * wf; if (e.fireT <= 0) { e.fireT = ENEMY[e.kind].fire * rand(0.6, 1.5); this.enemyFire(e); } }
           break;
         }
         case 'kami': {
