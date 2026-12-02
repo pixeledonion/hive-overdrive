@@ -82,10 +82,12 @@ const NORMAL_HP = { drone: 3, sniper: 4, splitter: 6, tank: 14, gilder: 4 };
 //   fire: how often enemies in formation shoot   dive: time between dives (higher = fewer)   shot: enemy bullet speed
 //   hp: enemy toughness   kamiPacks / kamiSize: red kamikaze packs per wave and ships per pack, fewer by this many
 //   boss: the Broodmother's health, armour and parts   waves: waves before the boss   calm: seconds at the start of the level with no attacks
-// Level 1 is eased on both difficulties. Levels 2 and 3 are eased on EASY only (HARD stays as it was), and to mix them up
+//   skip: an enemy type left out of the level (drones take its place)
+// Level 1 is eased on both difficulties, more on EASY ('1easy'). Levels 2 and 3 are eased on EASY only (HARD stays as it was), and to mix them up
 // one enemy type sits out each wave, in turn (tanks, then snipers, then splitters), replaced by drones.
 const EASE = {
-  1: { fire: 0.75, dive: 1.35, shot: 1,    hp: 1,    kamiPacks: 1, kamiSize: 1, boss: 0.8,  waves: 3, calm: 10 },   // warm-up: drones, then snipers and tanks in wave 3
+  1: { fire: 0.75, dive: 1.35, shot: 1,    hp: 1,    kamiPacks: 1, kamiSize: 1, boss: 0.8,  waves: 3, calm: 10 },   // HARD warm-up: drones, then snipers and tanks in wave 3
+  '1easy': { fire: 0.55, dive: 1.75, shot: 0.85, hp: 1, kamiPacks: 1, kamiSize: 1, boss: 0.65, waves: 3, calm: 10, skip: 'tank' },   // EASY warm-up: drones, then snipers (no tanks); slow bullets
   2: { fire: 0.85, dive: 1.2,  shot: 0.88, hp: 1,    kamiPacks: 1, kamiSize: 0, boss: 0.85, waves: 3, calm: 4 },    // gold rush: Gilders arrive; slower enemy bullets, fewer kamikaze packs
   3: { fire: 0.9,  dive: 1.15, shot: 0.92, hp: 0.85, kamiPacks: 1, kamiSize: 1, boss: 0.9,  waves: 4, calm: 3 },    // swarm: softer enemies (fewer hits to kill), smaller kamikaze packs
 };
@@ -2048,7 +2050,7 @@ class Game extends Phaser.Scene {
   buildWave(n) {
     const q = [];
     const rows = Math.min(2 + Math.floor((n + 1) / 2), 5);
-    const sitOut = this.level >= 2 && this.ease() !== NO_EASE ? ['tank', 'sniper', 'splitter'][(n - this.levelWave0) % 3] : null;   // eased levels 2-3: mix the waves up
+    const sitOut = this.ease().skip || (this.level >= 2 && this.ease() !== NO_EASE ? ['tank', 'sniper', 'splitter'][(n - this.levelWave0) % 3] : null);   // eased levels 2-3: mix the waves up
     let at = 0.5;
     for (let r = 0; r < rows; r++) {
       let k = 'drone';
@@ -2084,7 +2086,7 @@ class Game extends Phaser.Scene {
   // level 1, wave 1: the first seconds are calm so new players can learn to fly before anything shoots
   calmStart() { return this.wave === this.levelWave0 && this.waveTime < this.ease().calm; }
   // this level's easing (see EASE)
-  ease() { return EASE[this.level] && (this.level === 1 || this.diff === 'easy') ? EASE[this.level] : NO_EASE; }
+  ease() { if (this.level === 1) return this.diff === 'easy' ? EASE['1easy'] : EASE[1]; return EASE[this.level] && this.diff === 'easy' ? EASE[this.level] : NO_EASE; }
   nextWave() {
     if (this.state !== 'play' || this.dead || this.boss) return;
     const song = Mus.song;
