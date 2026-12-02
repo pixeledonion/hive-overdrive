@@ -7,5 +7,8 @@
   },
   "devDependencies": {
     "javascript-obfuscator": "5.10.1"
+  },
+  "dependencies": {
+    "@netlify/blobs": "11.1.9"
   }
 }

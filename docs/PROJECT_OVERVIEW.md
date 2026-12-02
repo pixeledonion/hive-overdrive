@@ -151,6 +151,8 @@ Done so far:
 
 - **Start screen (lights off, then on):** the game opens dark, with the logo, a large silhouette of the last ship played and TAP TO START all dim. The first tap switches the lights on with a few old-arcade flickers and an electric buzz, and starts the title theme (that tap is also what browsers need before sound can play); the ship silhouette then pulses on the beat. The next tap opens the menu, or the story on a player's first visit. The menu has no ship.
 
+- **World leaderboard (top 100):** a LEADERBOARD button on the menu (above HOW TO PLAY) shows rank, initials, score, ship, level, difficulty and country. When a game ends (or after the ending), the game checks whether the score makes the top 100; if it does, the player picks 3 initials on arcade-style letter wheels (or types them) and posts it. Hosted on Netlify (a Netlify Function plus Netlify Blobs storage, both on the free plan). Protection: a signed one-use run ticket from the server when each game starts, sense checks on score against level and time played, rate limits per connection (stored only as a one-way hash), a rude-initials filter, and an admin delete (needs an `LB_ADMIN_KEY` environment variable set in Netlify). It can't be made cheat-proof because scores are worked out on the player's device. Initials and country are stored, so the privacy policy must mention them.
+
 Still to do for 1.0: app packaging (Capacitor), haptics, Android back button, safe-area check on notched phones, icons, screenshots and store listings.
 
 ## Decisions and recommendations so far

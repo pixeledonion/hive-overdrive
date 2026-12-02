@@ -209,6 +209,15 @@ const Save = {
 };
 const SETTINGS = Object.assign({ music: 8, fx: 10, vibrate: true, muted: false }, Save.get('settings', {}));   // volumes 0-10
 const saveSettings = () => Save.set('settings', SETTINGS);
+// ---------- world leaderboard (netlify/functions/leaderboard.mjs on the Netlify site; the apps use the same address) ----------
+const LB = {
+  base: location.hostname === 'hive-overdrive.netlify.app' ? '' : window.Capacitor ? 'https://hive-overdrive.netlify.app' : DEV && location.protocol.startsWith('http') ? '' : null,
+  ok() { return this.base !== null; },
+  async req(path, opts) { const r = await fetch(this.base + path, { cache: 'no-store', ...opts }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'offline'); return j; },
+  async top() { return (await this.req('/api/scores')).entries || []; },
+  async ticket(level, score) { try { return (await this.req('/api/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ level, score }) })).token; } catch (e) { return null; } },
+  async post(b) { return this.req('/api/scores', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }); },
+};
 const VERSION = '1.0.0';
 
 // ---------- how to play (text by page; the art for each page is drawn in buildHowTo) ----------
@@ -1296,7 +1305,7 @@ class Game extends Phaser.Scene {
     // main menu (the first view): PLAY, HOW TO PLAY, SETTINGS, CREDITS
     const m = this.menuUI = this.add.container(0, 0); c.add(m);
     const inMenu = () => this.state === 'title' && this.titleStep === 'menu';
-    this.menuBtns = [['PLAY', '#ffd166', 0xffd166, () => this.goShips()], ['HOW TO PLAY', '#5ff2ff', 0x5ff2ff, () => this.openPanel('howto')],
+    this.menuBtns = [['PLAY', '#ffd166', 0xffd166, () => this.goShips()], ['LEADERBOARD', '#ffc21a', 0xffc21a, () => this.openPanel('leaderboard')], ['HOW TO PLAY', '#5ff2ff', 0x5ff2ff, () => this.openPanel('howto')],
       ['SETTINGS', '#a49dcc', 0x8a83b8, () => this.openPanel('settings')]]
       .map(([label, css, col, fn], i) => this.addButton(m, W / 2, 400 + i * 104 + (i ? 20 : 0), 340, i ? 76 : 96, label, css, col, fn, inMenu, i ? 24 : 38));
     this.menuBtns.push(this.addButton(m, W / 2 - 87, 732, 166, 76, 'STORY', '#a49dcc', 0x8a83b8, () => this.openPanel('story'), inMenu, 22));
@@ -1458,9 +1467,9 @@ class Game extends Phaser.Scene {
     this.contBtn.rect.setVisible(!!run); this.contBtn.text.setVisible(!!run).setText(run ? `CONTINUE  LEVEL ${run.level + 1}  ${SHIPS[run.ship].name}` : '');
     // lay the buttons out; a saved run adds CONTINUE on top
     const place = (b, y, h) => { b.y = y; b.h = h; b.rect.setPosition(b.x, y).setSize(b.w, h); b.rect.setDisplaySize(b.w, h); b.text.setPosition(b.x, y); };
-    const [play, how, set, story, cred] = this.menuBtns;
-    if (run) { place(this.contBtn, 316, 60); place(play, 410, 88); place(how, 516, 74); place(set, 608, 74); place(story, 700, 74); place(cred, 700, 74); }
-    else { place(play, 380, 96); place(how, 500, 76); place(set, 596, 76); place(story, 692, 76); place(cred, 692, 76); }
+    const [play, lb, how, set, story, cred] = this.menuBtns;
+    if (run) { place(this.contBtn, 296, 54); place(play, 370, 78); place(lb, 458, 66); place(how, 536, 66); place(set, 614, 66); place(story, 692, 66); place(cred, 692, 66); }
+    else { place(play, 372, 90); place(lb, 476, 70); place(how, 560, 70); place(set, 644, 70); place(story, 728, 70); place(cred, 728, 70); }
   }
   // the start screen's watermark: the ship you last played, as a faded silhouette
   titleShipLook() {
@@ -1491,7 +1500,7 @@ class Game extends Phaser.Scene {
     if (opt === 'endingEnd') c.backTo = 'ending';
     c.add(this.add.rectangle(W / 2, H / 2, W, H, 0x05030f, 1));
     ({ settings: () => this.buildSettings(c), howto: () => this.buildHowTo(c), credits: () => this.buildCredits(c), licences: () => this.buildLicences(c),
-       story: () => this.buildStory(c), ending: () => this.buildEnding(c) })[kind]();
+       story: () => this.buildStory(c), ending: () => this.buildEnding(c), leaderboard: () => this.buildLeaderboard(c), newscore: () => this.buildNewScore(c) })[kind]();
     if (!c.noBack) this.addButton(c, W / 2, H - 80, 240, 64, c.backLabel || 'BACK', '#ece8ff', 0x8a83b8, () => this.panelBack(), null, 22);
   }
   panelBack() {
@@ -1500,9 +1509,107 @@ class Game extends Phaser.Scene {
   }
   closePanel() { const c = this.panel; if (!c) return; this.buttons = this.buttons.filter(b => b.owner !== c); c.destroy(); this.panel = null; }
   panelKey(k) {
+    if (this.panel.keys && this.panel.keys(k)) return;
     if (this.panel.tap && (k === ' ' || k === 'enter' || k === 'arrowright')) { this.panel.tap(); return; }
     if (k === 'escape' || k === 'backspace' || k === 'enter' || k === ' ') { if (!this.panel.noBack) this.panelBack(); return; }
     if (this.panel.page && (k === 'arrowleft' || k === 'arrowright')) this.panel.page(k === 'arrowright' ? 1 : -1);
+  }
+  // ---- world leaderboard ----
+  buildLeaderboard(c) {
+    c.add(this.add.text(W / 2, 84, 'LEADERBOARD', st(40, '#ffc21a')).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 124, 'WORLD TOP 100', st(14, '#8a83b8')).setOrigin(0.5));
+    const msg = this.add.text(W / 2, 420, LB.ok() ? 'Loading...' : 'The leaderboard works when you\nplay online at hive-overdrive.netlify.app', { ...st(18, '#a49dcc'), align: 'center', lineSpacing: 6 }).setOrigin(0.5); c.add(msg);
+    const X = { r: 58, i: 78, s: 300, sh: 340, lv: 420, c: 490 };
+    [['#', X.r, 1], ['NAME', X.i, 0], ['SCORE', X.s, 1], ['SHIP', X.sh, 0.5], ['LEVEL', X.lv, 1], ['', X.c, 0.5]].forEach(([t, x, o]) => c.add(this.add.text(x, 164, t, st(13, '#8a83b8')).setOrigin(o, 0.5)));
+    c.add(this.add.rectangle(W / 2, 180, W - 60, 2, 0x2a2166));
+    if (!LB.ok()) return;
+    LB.top().then(list => {
+      if (this.panel !== c) return;
+      if (!list.length) { msg.setText('No scores yet.\nBe the first!'); return; }
+      msg.setVisible(false);
+      const roll = this.add.container(0, 0); c.add(roll);
+      let mine = -1;
+      list.forEach((e, n) => {
+        const y = 210 + n * 42, me = e.id === this.lastEntryId; if (me) mine = y;
+        const col = me ? '#a8ffe0' : n === 0 ? '#ffc21a' : n === 1 ? '#d8dcf0' : n === 2 ? '#e0905a' : '#ece8ff';
+        if (me) roll.add(this.add.rectangle(W / 2, y, W - 40, 38, 0xa8ffe0, 0.12).setStrokeStyle(1.5, 0xa8ffe0, 0.7));
+        roll.add(this.add.text(X.r, y, String(n + 1), st(18, col)).setOrigin(1, 0.5));
+        roll.add(this.add.text(X.i, y, e.i, st(20, col)).setOrigin(0, 0.5));
+        roll.add(this.add.text(X.s, y, e.s.toLocaleString(), st(20, col)).setOrigin(1, 0.5));
+        if (this.textures.exists('shipMini_' + e.sh)) roll.add(this.add.image(X.sh, y, 'shipMini_' + e.sh).setScale(1.1));
+        roll.add(this.add.text(X.lv, y, `${e.lv}  ${e.d === 'normal' ? 'H' : 'E'}`, st(16, me ? col : '#a49dcc')).setOrigin(1, 0.5));
+        roll.add(this.add.text(X.c, y, e.c || '', st(15, me ? col : '#8a83b8')).setOrigin(0.5));
+      });
+      const top = 186, bottom = 800, end = 210 + list.length * 42;
+      const mg = this.make.graphics({}, false); mg.fillStyle(0xffffff).fillRect(0, top, W, bottom - top); roll.setMask(mg.createGeometryMask());
+      c.once('destroy', () => mg.destroy());
+      c.scroll = { roll, y: 0, min: Math.min(0, bottom - 10 - end), auto: false, held: true };
+      if (mine > 0) { c.scroll.y = Phaser.Math.Clamp(480 - mine, c.scroll.min, 0); roll.y = c.scroll.y; }   // jump to your new entry
+    }).catch(() => { if (this.panel === c) msg.setText("Couldn't load the leaderboard.\nCheck your connection and try again."); });
+  }
+  // game over (or the ending): if the score makes the world top 100, offer to post it
+  async checkHighScore(fromEnding) {
+    const score = this.score, token = this.runToken;
+    if (!LB.ok() || !token || score <= 0) return 0;
+    let list; try { list = await LB.top(); } catch (e) { return 0; }
+    const rank = list.filter(e => e.s >= score).length + 1;
+    if (rank > 100) return 0;
+    this.pendingRank = rank;
+    if (!fromEnding && this.state === 'over' && !this.panel) this.openPanel('newscore');
+    return rank;
+  }
+  // three letter wheels, arcade style: tap the arrows, tap a letter to pick it, or type on a keyboard
+  buildNewScore(c) {
+    c.noBack = true; const fromEnding = c.start === 'ending';
+    const CH = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    const L = (String(Save.get('initials', 'AAA')) + 'AAA').slice(0, 3).toUpperCase().split('').map(ch => (CH.includes(ch) ? ch : 'A'));
+    c.add(this.add.text(W / 2, 130, 'NEW HIGH SCORE!', st(38, '#ffc21a')).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 182, `WORLD RANK #${this.pendingRank}`, st(24, '#a8ffe0')).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 226, this.score.toLocaleString(), st(30)).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 290, 'ENTER YOUR INITIALS', st(16, '#8a83b8')).setOrigin(0.5));
+    const g = this.add.graphics(); let slot = 0, busy = false;
+    const xs = [W / 2 - 110, W / 2, W / 2 + 110];
+    const letters = xs.map((x, i) => this.addButton(c, x, 450, 92, 104, L[i], '#ffffff', 0x8a83b8, () => { slot = i; show(); }, null, 60));
+    xs.forEach((x, i) => {
+      this.addButton(c, x, 352, 92, 58, '', '#ffffff', 0x2a2166, () => { slot = i; turn(1); }, null);
+      this.addButton(c, x, 548, 92, 58, '', '#ffffff', 0x2a2166, () => { slot = i; turn(-1); }, null);
+    });
+    c.add(g);
+    const show = () => {
+      letters.forEach((b, i) => { b.text.setText(L[i]).setColor(i === slot ? '#a8ffe0' : '#ffffff'); b.rect.setStrokeStyle(i === slot ? 4 : 2.5, i === slot ? 0xa8ffe0 : 0x8a83b8); });
+      g.clear(); xs.forEach((x, i) => { g.fillStyle(i === slot ? 0xa8ffe0 : 0x8a83b8, 1); g.fillTriangle(x - 16, 362, x + 16, 362, x, 342); g.fillTriangle(x - 16, 538, x + 16, 538, x, 558); });
+    };
+    const turn = d => { L[slot] = CH[(CH.indexOf(L[slot]) + d + CH.length) % CH.length]; Snd.play('tap'); show(); };
+    const status = this.add.text(W / 2, 820, '', { ...st(15, '#ff8aa0'), align: 'center' }).setOrigin(0.5); c.add(status);
+    const leave = () => (fromEnding ? this.openPanel('ending', 'last') : this.closePanel());
+    const submit = async () => {
+      if (busy) return; busy = true; status.setColor('#a49dcc').setText('SENDING...');
+      const initials = L.join('');
+      try {
+        const res = await LB.post({ token: this.runToken, initials, score: this.score, ship: this.ship.id, level: this.level, diff: this.diff });
+        Save.set('initials', initials); this.runToken = null; this.lastEntryId = res.id; this.endRank = 0;
+        if (this.panel === c) this.openPanel('leaderboard', fromEnding ? 'endingEnd' : undefined);
+      } catch (e) {
+        busy = false;
+        const m = e.message;
+        status.setColor('#ff8aa0').setText(/initials/.test(m) ? "Those initials aren't allowed.\nPlease choose others."
+          : /slow down/.test(m) ? 'Too many scores posted from here.\nPlease try again later.'
+          : /not accepted|ticket|already/.test(m) ? "Sorry, this score couldn't be verified,\nso it can't be posted."
+          : "Couldn't reach the leaderboard.\nCheck your connection and try again.");
+      }
+    };
+    this.addButton(c, W / 2, 660, 300, 76, 'POST SCORE', '#ffc21a', 0xffc21a, submit, null, 26);
+    this.addButton(c, W / 2, 752, 200, 54, 'SKIP', '#a49dcc', 0x8a83b8, leave, null, 20);
+    c.keys = k => {
+      const K = k.toUpperCase();
+      if (K.length === 1 && CH.includes(K)) { L[slot] = K; slot = Math.min(2, slot + 1); Snd.play('tap'); show(); }
+      else if (k === 'backspace' || k === 'arrowleft') { slot = Math.max(0, slot - 1); show(); }
+      else if (k === 'arrowright') { slot = Math.min(2, slot + 1); show(); }
+      else if (k === 'arrowup') turn(1); else if (k === 'arrowdown') turn(-1);
+      else if (k === 'enter') submit(); else if (k === 'escape') leave();
+      return true;
+    };
+    show();
   }
   buildSettings(c) {
     c.add(this.add.text(W / 2, 110, 'SETTINGS', st(44, '#ffd166')).setOrigin(0.5));
@@ -1635,6 +1742,7 @@ class Game extends Phaser.Scene {
   showEnding() {
     this.state = 'ending'; Mus.stop(); this.player.setVisible(false); this.thrust.stop(); this.hudC.setVisible(false); this.stingRing.clear(); this.progBar.clear(); this.bossBar.clear(); this.core.setVisible(false); this.bubble.setVisible(false);
     this.pShots.clear(); this.eShots.clear(); this.pickups.each(q => { if (q.kind === 'gem') this.credits++; this.pickups.kill(q); }); this.resetBeam(); (this.orbits || []).forEach(o => o.setVisible(false));
+    this.endRank = 0; this.checkHighScore(true).then(r => { this.endRank = r; });
     this.openPanel('ending');
   }
   buildEnding(c) {
@@ -1661,6 +1769,7 @@ class Game extends Phaser.Scene {
       this.addButton(cc, W / 2, 520, 320, 74, 'KEEP FLYING', '#a8ffe0', 0xa8ffe0, () => { this.closePanel(); this.state = 'play'; this.hudC.setVisible(true); this.player.setVisible(true); this.thrust.start(); (this.orbits || []).forEach(o => o.setVisible(true)); this.openShop(); }, ok, 26);
       this.addButton(cc, W / 2, 616, 320, 64, 'CREDITS', '#a49dcc', 0x8a83b8, () => this.openPanel('credits', 'endingEnd'), ok, 22);
       this.addButton(cc, W / 2, 704, 320, 64, 'MENU', '#a49dcc', 0x8a83b8, () => { this.closePanel(); this.goTitle(); }, ok, 22);
+      if (this.endRank) this.addButton(cc, W / 2, 420, 320, 64, 'POST YOUR SCORE  #' + this.endRank, '#ffc21a', 0xffc21a, () => { this.pendingRank = this.endRank; this.openPanel('newscore', 'ending'); }, ok, 20);
       cc.add(this.add.text(W / 2, 790, 'KEEP FLYING carries on to level 13 and beyond', st(13, '#8a83b8')).setOrigin(0.5));
     } });
     this.slides(c, c.start === 'last' ? pages.slice(-1) : pages, () => {});
@@ -1687,6 +1796,7 @@ class Game extends Phaser.Scene {
     const r = Save.get('run'); if (!r) return;
     this.shipSel = r.ship; this.diff = r.diff; this.newGame(true);
     Object.assign(this, { level: r.level, wave: r.wave, score: r.score, lives: r.lives, shield: r.shield, bombs: r.bombs, power: r.power, pcharge: r.pcharge, weapon: r.weapon, credits: r.credits, up: r.up });
+    this.runToken = null; if (LB.ok()) LB.ticket(r.level, r.score).then(t => { this.runToken = t; });
     this.openShop();
   }
   askQuit() {
@@ -1789,6 +1899,7 @@ class Game extends Phaser.Scene {
     this.target = { x: W / 2, y: H - 220 }; this.vel = { x: 0, y: 0 };
     this.thrust.start();
     if (resume) return;
+    this.runToken = null; if (LB.ok()) LB.ticket(this.level, 0).then(t => { this.runToken = t; });   // a signed run ticket for posting a score later
     this.startLevel(); this.firstHints();
   }
 
@@ -1927,6 +2038,7 @@ class Game extends Phaser.Scene {
     const best = this.score > this.hi; if (best) { this.hi = this.score; Save.set('overdrive-hi', this.hi); }
     this.overText.setText(`SCORE  ${this.score.toLocaleString()}\nREACHED LEVEL ${this.level}  (${this.diff === 'normal' ? 'HARD' : 'EASY'})\n${best ? 'NEW BEST!' : 'BEST  ' + this.hi.toLocaleString()}`);
     this.overUI.setVisible(true);
+    this.checkHighScore();
   }
 
   // ---------- effects ----------
