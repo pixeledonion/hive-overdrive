@@ -1368,7 +1368,7 @@ class Game extends Phaser.Scene {
     g.translate(LW / 2, LH / 2); g.transform(1, 0, -0.2, 1, 0, 0); g.font = `bold ${size}px Oxanium`; g.textAlign = 'center'; g.lineJoin = 'round';
     const by = size * CAP / 2;
     g.shadowColor = '#00b8ff'; g.shadowBlur = 12; g.strokeStyle = ICE; g.lineWidth = 5; g.strokeText(text, 0, by); g.shadowBlur = 0;
-    g.fillStyle = '#f2fdff'; g.fillText(text, 0, by);
+    g.fillStyle = '#d2f3ff'; g.fillText(text, 0, by);
     tex.refresh();
   }
   buildTitle() {
@@ -2759,6 +2759,11 @@ class Game extends Phaser.Scene {
       if (this.titleStep === 'start') {                                // lights on: the logo pulses on each beat of the title theme
         const beat = Mus.on && Mus.song && Mus.song.title ? this.beatPulse : Math.exp(-((this.t * 112 / 60) % 1) * 5);
         this.logo.setScale(LOGO_BIG.s * (1 + 0.02 * beat));
+      } else if (this.titleStep === 'ship' || this.titleStep === 'diff') {   // the heading's neon glows on the beat, with the odd flicker
+        const beat = Mus.on && Mus.song && Mus.song.title ? this.beatPulse : Math.exp(-((this.t * 112 / 60) % 1) * 5);
+        if (this.headFlick > 0) this.headFlick -= dt; else if (Math.random() < dt * 0.5) this.headFlick = 0.05 + Math.random() * 0.1;
+        const a = (0.55 + 0.35 * beat) * (this.headFlick > 0 ? 0.35 : 1);
+        this.headShip.setAlpha(a); this.headDiff.setAlpha(a);
       }
       return;
     }
