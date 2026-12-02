@@ -1279,7 +1279,9 @@ class Game extends Phaser.Scene {
     // all sound on every screen. The music runs on the audio clock, so it picks up exactly where it stopped.
     // Coming back: menus resume their music; a paused game stays paused until the player taps.
     const bgOff = () => { Snd.bg = true; if (this.state === 'play' && !this.paused) this.togglePause(); if (Snd.ctx && Snd.ctx.state === 'running') Snd.ctx.suspend(); };
-    const bgOn = () => { if (document.hidden) return; Snd.bg = false; Snd.init(); };   // a paused game stays silent (Mus.hold) until RESUME
+    // back from the background: wake the audio if it was already started (never create it here: iPhones only allow that during a tap).
+    // A paused game stays silent (Mus.hold) until RESUME.
+    const bgOn = () => { if (document.hidden) return; Snd.bg = false; if (Snd.ctx) Snd.init(); };
     this.game.events.on('hidden', bgOff); this.game.events.on('visible', bgOn);
     document.addEventListener('visibilitychange', () => (document.hidden ? bgOff() : bgOn()));
     this.input.on('wheel', (p, o, dx, dy) => { const sc = this.panel && this.panel.scroll; if (sc) { sc.held = true; sc.y = Phaser.Math.Clamp(sc.y - dy * 0.5, sc.min, 0); sc.roll.y = sc.y; } });
