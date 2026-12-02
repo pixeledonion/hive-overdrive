@@ -2306,7 +2306,7 @@ class Game extends Phaser.Scene {
     for (let i = 0; i < n; i++) {
       const sd = n === 1 ? (this.honeySide = -(this.honeySide || 1)) : (i ? 1 : -1);
       const b = this.shot(p.x + sd * 22, p.y - 4, sd * 0.75, 170, 'honey', 3, false);
-      if (b) { b.hw = b.hh = 9; b.home = true; }
+      if (b) { b.hw = b.hh = 7; b.home = true; b.setScale(0.65); }
     }
     Snd.play('honey');
   }
@@ -2738,7 +2738,7 @@ class Game extends Phaser.Scene {
         if (tg) { const want = Math.atan2(tg.x - b.x, -(tg.y - b.y)); const d = Phaser.Math.Angle.Wrap(want - b.ang); b.ang += Phaser.Math.Clamp(d, -turn * dt, turn * dt); }
         else b.ang *= 1 - Math.min(1, dt * 3);
         const s = b.kind === 'honey' ? Math.min(330, Math.hypot(b.vx, b.vy) + 260 * dt) : b.kind === 'tracer' ? 700 : b.kind === 'hlaser' ? 900 : Math.min(780, Math.hypot(b.vx, b.vy) + 900 * dt);
-        if (b.kind === 'honey') b.setScale(1 + Math.sin(this.t * 14 + b.x * 0.05) * 0.14);   // the blob wobbles as it drifts
+        if (b.kind === 'honey') b.setScale(0.65 * (1 + Math.sin(this.t * 14 + b.x * 0.05) * 0.14));   // the blob wobbles as it drifts (65% size)
         b.vx = Math.sin(b.ang) * s; b.vy = -Math.cos(b.ang) * s; b.rotation = b.ang;
         if (b.kind === 'missile') this.trail.explode(1, b.x - b.vx * 0.02, b.y - b.vy * 0.02);
       }
