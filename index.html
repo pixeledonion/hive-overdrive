@@ -55,7 +55,7 @@ body {
 <script>
 (() => {
 const W = 540, H = 960;
-const LOGO_BIG = { y: 420, s: 0.5 }, LOGO_SMALL = { y: 94, s: 0.3 };   // title logo: start screen, and above the menu
+const LOGO_BIG = { y: 420, s: 0.5 }, LOGO_SMALL = { y: 118, s: 0.3 };   // title logo: start screen, and above the menu
 const FONT = 'Oxanium, "Trebuchet MS", sans-serif';
 const st = (size, color = '#ece8ff') => ({ fontFamily: FONT, fontSize: size + 'px', color, fontStyle: 'bold' });
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -1353,14 +1353,33 @@ class Game extends Phaser.Scene {
     word('HIVE', cx, 270, 96, (t, by) => {
       g.shadowColor = PINK; g.shadowBlur = 34; g.strokeStyle = '#0a0118'; g.lineWidth = 96 * 0.14; g.strokeText(t, 0, by); g.strokeText(t, 0, by); g.shadowBlur = 0;
       g.fillStyle = grad(by - 96 * CAP, 96 * CAP, CHROME); g.fillText(t, 0, by); g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 2.2; g.strokeText(t, 0, by); });
-    // neon outline OVERDRIVE
+    // OVERDRIVE: white letters with a pink neon edge (stays readable when the logo is small)
     word('OVERDRIVE', cx, 318, 40, (t, by) => {
-      g.shadowColor = PINK; g.shadowBlur = 18; g.strokeStyle = PINK; g.lineWidth = 4; g.strokeText(t, 0, by); g.shadowBlur = 0; g.strokeStyle = '#ffffff'; g.lineWidth = 1.3; g.strokeText(t, 0, by); });
+      g.shadowColor = PINK; g.shadowBlur = 18; g.strokeStyle = PINK; g.lineWidth = 6; g.strokeText(t, 0, by); g.shadowBlur = 0; g.fillStyle = '#fff4fd'; g.fillText(t, 0, by); });
+    tex.refresh();
+  }
+  // arcade lettering for a title screen: a small white line over a big slanted chrome word, drawn into a 2x canvas texture (1080 x 400)
+  makeHeading(key, small, big) {
+    if (this.textures.exists(key)) return;
+    const LW = 540, LH = 200, tex = this.textures.createCanvas(key, LW * 2, LH * 2), g = tex.getContext(); g.scale(2, 2);
+    const PINK = '#ff2fd6', CYAN = '#00e5ff', K = -0.2, CAP = 0.72, cx = LW / 2;
+    const CHROME = [[0, '#ffffff'], [0.38, '#38b6ff'], [0.49, '#e8f9ff'], [0.51, '#ffffff'], [0.54, '#3a0a6e'], [0.78, '#ff3df0'], [1, '#ffd0ff']];
+    const word = (t, y, size, fn) => { g.save(); g.translate(cx, y - size * CAP / 2); g.transform(1, 0, K, 1, 0, 0); g.font = `bold ${size}px Oxanium`; g.textAlign = 'center'; g.lineJoin = 'round'; fn(t, size * CAP / 2); g.restore(); };
+    g.font = 'bold 100px Oxanium'; const bs = Math.min(84, Math.floor(100 * 470 / g.measureText(big).width));   // the big word fits in 470 px
+    word(small, 72, 34, (t, by) => { g.shadowColor = CYAN; g.shadowBlur = 16; g.strokeStyle = CYAN; g.lineWidth = 5; g.strokeText(t, 0, by); g.shadowBlur = 0; g.fillStyle = '#ffffff'; g.fillText(t, 0, by); });
+    word(big, 92 + bs * CAP, bs, (t, by) => {
+      g.shadowColor = PINK; g.shadowBlur = 30; g.strokeStyle = '#0a0118'; g.lineWidth = bs * 0.14; g.strokeText(t, 0, by); g.strokeText(t, 0, by); g.shadowBlur = 0;
+      const q = g.createLinearGradient(0, by - bs * CAP, 0, by); CHROME.forEach(([o, c]) => q.addColorStop(o, c)); g.fillStyle = q; g.fillText(t, 0, by);
+      g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 2; g.strokeText(t, 0, by); });
     tex.refresh();
   }
   buildTitle() {
     const c = this.titleUI = this.add.container(0, 0).setDepth(110);
     this.makeLogo(); c.add(this.logo = this.add.image(W / 2, LOGO_BIG.y, 'logo').setScale(LOGO_BIG.s));   // big on the start screen, small above the menu
+    // the ship and difficulty screens show arcade lettering instead of the logo
+    this.makeHeading('headShip', 'CHOOSE YOUR', 'SHIP'); this.makeHeading('headDiff', 'CHOOSE YOUR', 'DIFFICULTY');
+    c.add(this.headShip = this.add.image(W / 2, 112, 'headShip').setScale(0.5).setVisible(false));
+    c.add(this.headDiff = this.add.image(W / 2, 112, 'headDiff').setScale(0.5).setVisible(false));
     this.titleHint = this.add.text(W / 2, 206, '', st(15, '#8a83b8')).setOrigin(0.5); c.add(this.titleHint);
     this.shipUI = this.add.container(0, 0); c.add(this.shipUI);
     this.cards = SHIPS.map((sh, i) => this.buildCard(i));
@@ -1403,9 +1422,12 @@ class Game extends Phaser.Scene {
     this.titleHint.setVisible(false); this.titleHelp.setVisible(false);
   }
   updateTitleHint() {
+    const step = this.titleStep, picking = step === 'ship' || step === 'diff';
+    this.logo.setVisible(!picking); this.headShip.setVisible(step === 'ship'); this.headDiff.setVisible(step === 'diff');
+    this.titleHint.setY(step === 'menu' ? 236 : 206);
     this.titleHint.setText(this.titleStep === 'menu' || this.titleStep === 'start' ? (this.hi > 0 ? 'BEST  ' + this.hi.toLocaleString() : 'Fly fast. Sting close. Burn the brood.') : this.titleStep === 'ship'
       ? (this.touch ? 'Swipe to browse, tap a ship to choose it' : 'Left/Right to browse, Enter to choose')
-      : (this.touch ? 'Choose your difficulty' : 'Enter or E: easy   H: hard   Esc: back'));
+      : (this.touch ? 'Tap EASY or HARD to launch' : 'Enter or E: easy   H: hard   Esc: back'));
   }
   buildCard(i) {
     const sh = SHIPS[i], col = Phaser.Display.Color.HexStringToColor(sh.col).color, wi = WEAPON_INFO[sh.weapon];
