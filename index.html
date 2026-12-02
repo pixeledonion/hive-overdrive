@@ -1358,17 +1358,17 @@ class Game extends Phaser.Scene {
       g.shadowColor = PINK; g.shadowBlur = 18; g.strokeStyle = PINK; g.lineWidth = 6; g.strokeText(t, 0, by); g.shadowBlur = 0; g.fillStyle = '#fff4fd'; g.fillText(t, 0, by); });
     tex.refresh();
   }
-  // a screen heading in the logo's lettering: slanted Oxanium, white letters with a soft pink neon edge (like OVERDRIVE).
+  // a screen heading in the logo's lettering: slanted Oxanium, white letters with a soft icy blue neon edge.
   // Drawn into a 2x canvas texture (1080 x 200), shown at scale 0.5.
   makeHeading(key, text) {
     if (this.textures.exists(key)) return;
     const LW = 540, LH = 100, tex = this.textures.createCanvas(key, LW * 2, LH * 2), g = tex.getContext(); g.scale(2, 2);
-    const PINK = '#ff2fd6', CAP = 0.72;
+    const ICE = '#8fe6ff', CAP = 0.72;
     g.font = 'bold 100px Oxanium'; const size = Math.min(36, Math.floor(100 * 440 / g.measureText(text).width));   // fits in 440 px
     g.translate(LW / 2, LH / 2); g.transform(1, 0, -0.2, 1, 0, 0); g.font = `bold ${size}px Oxanium`; g.textAlign = 'center'; g.lineJoin = 'round';
     const by = size * CAP / 2;
-    g.shadowColor = PINK; g.shadowBlur = 12; g.strokeStyle = PINK; g.lineWidth = 5; g.strokeText(text, 0, by); g.shadowBlur = 0;
-    g.fillStyle = '#fff4fd'; g.fillText(text, 0, by);
+    g.shadowColor = '#00b8ff'; g.shadowBlur = 12; g.strokeStyle = ICE; g.lineWidth = 5; g.strokeText(text, 0, by); g.shadowBlur = 0;
+    g.fillStyle = '#f2fdff'; g.fillText(text, 0, by);
     tex.refresh();
   }
   buildTitle() {
@@ -1376,8 +1376,8 @@ class Game extends Phaser.Scene {
     this.makeLogo(); c.add(this.logo = this.add.image(W / 2, LOGO_BIG.y, 'logo').setScale(LOGO_BIG.s));   // big on the start screen, small above the menu
     // the ship and difficulty screens show arcade lettering instead of the logo
     this.makeHeading('headShip', 'CHOOSE YOUR SHIP'); this.makeHeading('headDiff', 'CHOOSE YOUR DIFFICULTY');
-    c.add(this.headShip = this.add.image(W / 2, 160, 'headShip').setScale(0.5).setVisible(false));
-    c.add(this.headDiff = this.add.image(W / 2, 160, 'headDiff').setScale(0.5).setVisible(false));
+    c.add(this.headShip = this.add.image(W / 2, 103, 'headShip').setScale(0.5).setVisible(false));
+    c.add(this.headDiff = this.add.image(W / 2, 103, 'headDiff').setScale(0.5).setVisible(false));
     this.titleHint = this.add.text(W / 2, 206, '', st(15, '#8a83b8')).setOrigin(0.5); c.add(this.titleHint);
     this.shipUI = this.add.container(0, 0); c.add(this.shipUI);
     this.cards = SHIPS.map((sh, i) => this.buildCard(i));
