@@ -233,7 +233,7 @@ const LB = {
   base: location.hostname === 'hive-overdrive.netlify.app' ? '' : window.Capacitor ? 'https://hive-overdrive.netlify.app' : DEV && location.protocol.startsWith('http') ? '' : null,
   ok() { return this.base !== null; },
   async req(path, opts) { const r = await fetch(this.base + path, { cache: 'no-store', ...opts }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'offline'); return j; },
-  async top() { return (await this.req('/api/scores')).entries || []; },
+  async top(diff = 'easy') { return (await this.req('/api/scores?diff=' + diff)).entries || []; },   // one board per difficulty: easy or normal (HARD)
   async ticket(level, score) { try { return (await this.req('/api/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ level, score }) })).token; } catch (e) { return null; } },
   async post(b) { return this.req('/api/scores', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }); },
 };
@@ -1623,40 +1623,52 @@ class Game extends Phaser.Scene {
   buildLeaderboard(c) {
     c.add(this.add.text(W / 2, 84, 'LEADERBOARD', st(40, '#ffc21a')).setOrigin(0.5));
     c.add(this.add.text(W / 2, 124, 'WORLD TOP 100', st(14, '#8a83b8')).setOrigin(0.5));
-    const msg = this.add.text(W / 2, 420, LB.ok() ? 'Loading...' : 'The leaderboard works when you\nplay online at hive-overdrive.netlify.app', { ...st(18, '#a49dcc'), align: 'center', lineSpacing: 6 }).setOrigin(0.5); c.add(msg);
+    // EASY and HARD tabs: easy is shown first, unless you have just posted a HARD score
+    const first = this.lbTab || 'easy'; this.lbTab = null;
+    const TABS = [['easy', 'EASY', '#5ff2ff', 0x5ff2ff, -86], ['normal', 'HARD', '#ff4d6d', 0xff4d6d, 86]];
+    const tabs = TABS.map(([d, label, css, col, dx]) => Object.assign(this.addButton(c, W / 2 + dx, 170, 160, 48, label, css, col, () => show(d), null, 20), { d, col }));
+    const msg = this.add.text(W / 2, 460, '', { ...st(18, '#a49dcc'), align: 'center', lineSpacing: 6 }).setOrigin(0.5); c.add(msg);
     const X = { r: 58, i: 78, s: 300, sh: 340, lv: 420, c: 490 };
-    [['#', X.r, 1], ['NAME', X.i, 0], ['SCORE', X.s, 1], ['SHIP', X.sh, 0.5], ['LEVEL', X.lv, 1], ['', X.c, 0.5]].forEach(([t, x, o]) => c.add(this.add.text(x, 164, t, st(13, '#8a83b8')).setOrigin(o, 0.5)));
-    c.add(this.add.rectangle(W / 2, 180, W - 60, 2, 0x2a2166));
-    if (!LB.ok()) return;
-    LB.top().then(list => {
-      if (this.panel !== c) return;
-      if (!list.length) { msg.setText('No scores yet.\nBe the first!'); return; }
-      msg.setVisible(false);
-      const roll = this.add.container(0, 0); c.add(roll);
-      let mine = -1;
-      list.forEach((e, n) => {
-        const y = 210 + n * 42, me = e.id === this.lastEntryId; if (me) mine = y;
-        const col = me ? '#a8ffe0' : n === 0 ? '#ffc21a' : n === 1 ? '#d8dcf0' : n === 2 ? '#e0905a' : '#ece8ff';
-        if (me) roll.add(this.add.rectangle(W / 2, y, W - 40, 38, 0xa8ffe0, 0.12).setStrokeStyle(1.5, 0xa8ffe0, 0.7));
-        roll.add(this.add.text(X.r, y, String(n + 1), st(18, col)).setOrigin(1, 0.5));
-        roll.add(this.add.text(X.i, y, e.i, st(20, col)).setOrigin(0, 0.5));
-        roll.add(this.add.text(X.s, y, e.s.toLocaleString(), st(20, col)).setOrigin(1, 0.5));
-        if (this.textures.exists('shipMini_' + e.sh)) roll.add(this.add.image(X.sh, y, 'shipMini_' + e.sh).setScale(1.1));
-        roll.add(this.add.text(X.lv, y, `${e.lv}  ${e.d === 'normal' ? 'H' : 'E'}`, st(16, me ? col : '#a49dcc')).setOrigin(1, 0.5));
-        roll.add(this.add.text(X.c, y, e.c || '', st(15, me ? col : '#8a83b8')).setOrigin(0.5));
-      });
-      const top = 186, bottom = 800, end = 210 + list.length * 42;
-      const mg = this.make.graphics({}, false); mg.fillStyle(0xffffff).fillRect(0, top, W, bottom - top); roll.setMask(mg.createGeometryMask());
-      c.once('destroy', () => mg.destroy());
-      c.scroll = { roll, y: 0, min: Math.min(0, bottom - 10 - end), auto: false, held: true };
-      if (mine > 0) { c.scroll.y = Phaser.Math.Clamp(480 - mine, c.scroll.min, 0); roll.y = c.scroll.y; }   // jump to your new entry
-    }).catch(() => { if (this.panel === c) msg.setText("Couldn't load the leaderboard.\nCheck your connection and try again."); });
+    [['#', X.r, 1], ['NAME', X.i, 0], ['SCORE', X.s, 1], ['SHIP', X.sh, 0.5], ['LEVEL', X.lv, 1], ['', X.c, 0.5]].forEach(([t, x, o]) => c.add(this.add.text(x, 218, t, st(13, '#8a83b8')).setOrigin(o, 0.5)));
+    c.add(this.add.rectangle(W / 2, 234, W - 60, 2, 0x2a2166));
+    const top = 240, bottom = 800, mg = this.make.graphics({}, false); mg.fillStyle(0xffffff).fillRect(0, top, W, bottom - top);
+    const mask = mg.createGeometryMask(); c.once('destroy', () => mg.destroy());
+    let roll = null, shown = null, ask = 0;
+    const show = d => {
+      if (d === shown) return; if (shown) Snd.play('tap'); shown = d; const me0 = ++ask;
+      tabs.forEach(t => { const on = t.d === d; t.rect.setFillStyle(on ? t.col : 0x120d33, on ? 0.22 : 0.95).setStrokeStyle(on ? 4 : 2, t.col, on ? 1 : 0.45); t.text.setAlpha(on ? 1 : 0.55); });
+      if (roll) { roll.destroy(); roll = null; } c.scroll = null;
+      msg.setVisible(true).setText(LB.ok() ? 'Loading...' : 'The leaderboard works when you\nplay online at hive-overdrive.netlify.app');
+      if (!LB.ok()) return;
+      LB.top(d).then(list => {
+        if (this.panel !== c || me0 !== ask) return;                     // the panel closed, or another tab was picked meanwhile
+        if (!list.length) { msg.setText('No ' + (d === 'normal' ? 'HARD' : 'EASY') + ' scores yet.\nBe the first!'); return; }
+        msg.setVisible(false);
+        roll = this.add.container(0, 0); c.add(roll); roll.setMask(mask);
+        let mine = -1;
+        list.forEach((e, n) => {
+          const y = 264 + n * 42, me = e.id === this.lastEntryId; if (me) mine = y;
+          const col = me ? '#a8ffe0' : n === 0 ? '#ffc21a' : n === 1 ? '#d8dcf0' : n === 2 ? '#e0905a' : '#ece8ff';
+          if (me) roll.add(this.add.rectangle(W / 2, y, W - 40, 38, 0xa8ffe0, 0.12).setStrokeStyle(1.5, 0xa8ffe0, 0.7));
+          roll.add(this.add.text(X.r, y, String(n + 1), st(18, col)).setOrigin(1, 0.5));
+          roll.add(this.add.text(X.i, y, e.i, st(20, col)).setOrigin(0, 0.5));
+          roll.add(this.add.text(X.s, y, e.s.toLocaleString(), st(20, col)).setOrigin(1, 0.5));
+          if (this.textures.exists('shipMini_' + e.sh)) roll.add(this.add.image(X.sh, y, 'shipMini_' + e.sh).setScale(1.1));
+          roll.add(this.add.text(X.lv, y, String(e.lv), st(16, me ? col : '#a49dcc')).setOrigin(1, 0.5));
+          roll.add(this.add.text(X.c, y, e.c || '', st(15, me ? col : '#8a83b8')).setOrigin(0.5));
+        });
+        const end = 264 + list.length * 42;
+        c.scroll = { roll, y: 0, min: Math.min(0, bottom - 10 - end), auto: false, held: true };
+        if (mine > 0) { c.scroll.y = Phaser.Math.Clamp(500 - mine, c.scroll.min, 0); roll.y = c.scroll.y; }   // jump to your new entry
+      }).catch(() => { if (this.panel === c && me0 === ask) msg.setText("Couldn't load the leaderboard.\nCheck your connection and try again."); });
+    };
+    show(first);
   }
   // game over (or the ending): if the score makes the world top 100, offer to post it
   async checkHighScore(fromEnding) {
     const score = this.score, token = this.runToken;
     if (!LB.ok() || !token || score <= 0) return 0;
-    let list; try { list = await LB.top(); } catch (e) { return 0; }
+    let list; try { list = await LB.top(this.diff); } catch (e) { return 0; }
     const rank = list.filter(e => e.s >= score).length + 1;
     if (rank > 100) return 0;
     this.pendingRank = rank;
@@ -1670,7 +1682,8 @@ class Game extends Phaser.Scene {
     const L = (String(Save.get('initials', 'AAA')) + 'AAA').slice(0, 3).toUpperCase().split('').map(ch => (CH.includes(ch) ? ch : 'A'));
     c.add(this.add.text(W / 2, 130, 'NEW HIGH SCORE!', st(38, '#ffc21a')).setOrigin(0.5));
     c.add(this.add.text(W / 2, 182, `WORLD RANK #${this.pendingRank}`, st(24, '#a8ffe0')).setOrigin(0.5));
-    c.add(this.add.text(W / 2, 226, this.score.toLocaleString(), st(30)).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 208, this.diff === 'normal' ? 'HARD' : 'EASY', st(14, this.diff === 'normal' ? '#ff4d6d' : '#5ff2ff')).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 240, this.score.toLocaleString(), st(30)).setOrigin(0.5));
     c.add(this.add.text(W / 2, 290, 'ENTER YOUR INITIALS', st(16, '#8a83b8')).setOrigin(0.5));
     const g = this.add.graphics(); let slot = 0, busy = false;
     const xs = [W / 2 - 110, W / 2, W / 2 + 110];
@@ -1692,7 +1705,7 @@ class Game extends Phaser.Scene {
       const initials = L.join('');
       try {
         const res = await LB.post({ token: this.runToken, initials, score: this.score, ship: this.ship.id, level: this.level, diff: this.diff });
-        Save.set('initials', initials); this.runToken = null; this.lastEntryId = res.id; this.endRank = 0;
+        Save.set('initials', initials); this.runToken = null; this.lastEntryId = res.id; this.endRank = 0; this.lbTab = this.diff;   // show the board the score went on
         if (this.panel === c) this.openPanel('leaderboard', fromEnding ? 'endingEnd' : undefined);
       } catch (e) {
         busy = false;

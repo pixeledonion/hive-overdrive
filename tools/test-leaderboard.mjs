@@ -54,6 +54,10 @@ r = await call('POST', '/api/run', {}, { origin: null }); assert.equal(r.status,
 // continued run carries its score
 Date.now = realNow; t = (await call('POST', '/api/run', { level: 5, score: 200000 })).body.token; later(200);
 r = await call('POST', '/api/scores', { token: t, initials: 'CON', score: 260000, ship: 'dragonfly', level: 7, diff: 'normal' }); assert.equal(r.body.rank, 1); ok('continued run accepted');
+// separate boards: the HARD run is on the normal board only
+r = await call('GET', '/api/scores?diff=normal'); assert.deepEqual(r.body.entries.map(e => e.i), ['CON']); ok('hard board has the hard run');
+r = await call('GET', '/api/scores?diff=easy'); assert.ok(!r.body.entries.some(e => e.i === 'CON')); ok('easy board leaves it out');
+r = await call('GET', '/api/scores?diff=silly'); assert.equal(r.status, 400); ok('unknown difficulty refused');
 // rate limit: 6 submissions per hour per connection
 Date.now = realNow; let limited = false;
 for (let i = 0; i < 8; i++) { const tk = await ticket({ ip: '9.9.9.9' }); later(400 + i); const x = await call('POST', '/api/scores', { token: tk, initials: 'RLT', score: 1000 + i, ship: 'hornet', level: 1, diff: 'easy' }, { ip: '9.9.9.9' }); if (x.status === 429) limited = true; Date.now = realNow; }
@@ -70,4 +74,11 @@ process.env.LB_ADMIN_KEY = 'test-admin-key-1234567890';
 r = await call('DELETE', '/api/scores?id=' + id, null, { headers: { 'x-admin-key': 'test-admin-key-1234567890' } }); assert.equal(r.body.removed, true); ok('admin delete works');
 // CORS for the app versions
 r = await call('GET', '/api/scores', null, { origin: 'capacitor://localhost' }); assert.equal(r.headers.get('access-control-allow-origin'), 'capacitor://localhost'); ok('app origin allowed');
+// the first version's single mixed board is split by difficulty until each board is written
+{ const lb = stores.get('hive-leaderboard'); lb.clear(); lb.set('top', { v: JSON.stringify({ entries: [{ id: 'a', i: 'OLD', s: 900, d: 'easy', t: 1 }, { id: 'b', i: 'HRD', s: 800, d: 'normal', t: 2 }] }), etag: 'old' }); }
+r = await call('GET', '/api/scores'); assert.deepEqual(r.body.entries.map(e => e.i), ['OLD']); ok('old board: easy entries');
+r = await call('GET', '/api/scores?diff=normal'); assert.deepEqual(r.body.entries.map(e => e.i), ['HRD']); ok('old board: hard entries');
+Date.now = realNow; tk = await ticket({ ip: '6.6.6.6' }); later(600);
+r = await call('POST', '/api/scores', { token: tk, initials: 'NEW', score: 1000, ship: 'hornet', level: 2, diff: 'normal' }, { ip: '6.6.6.6' }); assert.equal(r.body.rank, 1);
+r = await call('GET', '/api/scores?diff=normal'); assert.deepEqual(r.body.entries.map(e => e.i), ['NEW', 'HRD']); ok('new hard score joins the old hard entries');
 console.log(`all ${n} leaderboard checks passed`);

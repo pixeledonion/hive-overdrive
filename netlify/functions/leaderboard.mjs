@@ -1,5 +1,5 @@
 // Hive Overdrive world leaderboard: a Netlify Function with its data in Netlify Blobs (both part of the Netlify site).
-//   GET    /api/scores            top 100 scores
+//   GET    /api/scores?diff=easy  top 100 scores for one difficulty (easy, the default, or normal = HARD in the game)
 //   POST   /api/run               a signed "run ticket", asked for when a game starts
 //   POST   /api/scores            submit a score with its run ticket and 3 initials
 //   DELETE /api/scores?id=...     remove an entry (needs the LB_ADMIN_KEY environment variable as the x-admin-key header)
@@ -63,20 +63,28 @@ export function makeHandler(getStore) {
     const key = `${kind}/${who}/${Math.floor(Date.now() / 3.6e6)}`;
     return update(store('hive-limits'), key, d => (d.n >= limit ? { result: false } : { value: { n: d.n + 1 }, result: true }), { n: 0 });
   }
-  const board = async () => ((await store('hive-leaderboard').get('top', { type: 'json' })) || { entries: [] }).entries;
+  // one top-100 board per difficulty ('top-easy', 'top-normal'). The first version kept a single mixed board ('top'):
+  // until a difficulty's own board is first written, it is read from that old board's entries for that difficulty.
+  const oldBoard = async diff => ({ entries: (((await store('hive-leaderboard').get('top', { type: 'json' })) || { entries: [] }).entries).filter(e => (e.d || 'easy') === diff) });
+  const board = async diff => ((await store('hive-leaderboard').get('top-' + diff, { type: 'json' })) || (await oldBoard(diff))).entries;
   const publicEntry = e => ({ id: e.id, i: e.i, s: e.s, sh: e.sh, lv: e.lv, d: e.d, c: e.c, t: e.t });
 
   return async function handler(req, context = {}) {
     const url = new URL(req.url), path = url.pathname;
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
     try {
-      if (path === '/api/scores' && req.method === 'GET') return reply(req, { entries: (await board()).map(publicEntry) });
+      if (path === '/api/scores' && req.method === 'GET') {
+        const diff = url.searchParams.get('diff') || 'easy';
+        if (!DIFFS.includes(diff)) return reply(req, { error: 'bad request' }, 400);
+        return reply(req, { entries: (await board(diff)).map(publicEntry) });
+      }
 
       if (path === '/api/scores' && req.method === 'DELETE') {
         const key = process.env.LB_ADMIN_KEY, given = req.headers.get('x-admin-key') || '';
         if (!key || key.length < 16 || !sameSig(given, key)) return reply(req, { error: 'forbidden' }, 403);
         const id = url.searchParams.get('id');
-        const removed = await update(store('hive-leaderboard'), 'top', d => { const e = d.entries.filter(x => x.id !== id); return e.length === d.entries.length ? { result: false } : { value: { entries: e }, result: true }; }, { entries: [] });
+        let removed = false;
+        for (const diff of DIFFS) removed = (await update(store('hive-leaderboard'), 'top-' + diff, d => { const e = d.entries.filter(x => x.id !== id); return e.length === d.entries.length ? { result: false } : { value: { entries: e }, result: true }; }, await oldBoard(diff))) || removed;
         return reply(req, { removed });
       }
 
@@ -112,11 +120,11 @@ export function makeHandler(getStore) {
       if (!fresh.modified) return reply(req, { error: 'already posted' }, 400);
 
       const entry = { id: run.id, i: initials, s: score, sh: body.ship, lv: level, d: body.diff, c: (context.geo && context.geo.country && context.geo.country.code) || '', t: Date.now() };
-      const rank = await update(store('hive-leaderboard'), 'top', d => {
+      const rank = await update(store('hive-leaderboard'), 'top-' + entry.d, d => {
         const e = [...d.entries, entry].sort((a, b) => b.s - a.s || a.t - b.t).slice(0, MAX_ENTRIES);
         const r = e.findIndex(x => x.id === entry.id) + 1;
         return r ? { value: { entries: e }, result: r } : { result: 0 };
-      }, { entries: [] });
+      }, await oldBoard(entry.d));
       return reply(req, { rank, id: entry.id });
     } catch (e) {
       return reply(req, { error: 'server error' }, 500);
