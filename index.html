@@ -55,6 +55,7 @@ body {
 <script>
 (() => {
 const W = 540, H = 960;
+const LOGO_BIG = { y: 420, s: 0.5 }, LOGO_SMALL = { y: 94, s: 0.3 };   // title logo: start screen, and above the menu
 const FONT = 'Oxanium, "Trebuchet MS", sans-serif';
 const st = (size, color = '#ece8ff') => ({ fontFamily: FONT, fontSize: size + 'px', color, fontStyle: 'bold' });
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -1306,10 +1307,60 @@ class Game extends Phaser.Scene {
   }
   // Title: a carousel of ship cards (the others sit faded to the left and right), tap the card in focus to pick
   // that ship, then choose Easy (default) or Hard on a second view.
+  // the title logo (Classic Sunset): a sliced sunset planet with a ring, a Hornet flying past, a neon grid, chrome HIVE and OVERDRIVE.
+  // Drawn once into a 2x canvas texture 'logo' (1080 x 720), shown at scale 0.5 on the start screen and smaller above the menu.
+  makeLogo() {
+    if (this.textures.exists('logo')) return;
+    const LW = 540, LH = 360, tex = this.textures.createCanvas('logo', LW * 2, LH * 2), g = tex.getContext(); g.scale(2, 2);
+    const PINK = '#ff2fd6', CYAN = '#00e5ff', GOLD = '#ffcc00', K = -0.2, CAP = 0.72;
+    const grad = (top, h, cols) => { const q = g.createLinearGradient(0, top, 0, top + h); cols.forEach(([o, c]) => q.addColorStop(o, c)); return q; };
+    const word = (t, x, y, size, fn) => { g.save(); g.translate(x, y - size * CAP / 2); g.transform(1, 0, K, 1, 0, 0); g.font = `bold ${size}px Oxanium`; g.textAlign = 'center'; g.lineJoin = 'round'; fn(t, size * CAP / 2); g.restore(); };
+    // a ship as a dark silhouette with a neon edge glow
+    const sil = (key, x, y, sc, fill, glow, rot) => {
+      const im = this.textures.get(key).getSourceImage(), w = im.width * sc, h = im.height * sc;
+      const tint = col => { const t = document.createElement('canvas'); t.width = im.width; t.height = im.height; const c = t.getContext('2d'); c.drawImage(im, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = col; c.fillRect(0, 0, t.width, t.height); return t; };
+      const body = tint(fill), edge = tint(glow), pad = Math.max(2, 3 * sc);
+      g.save(); g.translate(x, y); g.rotate(rot); g.shadowColor = glow; g.shadowBlur = 24;
+      g.drawImage(edge, -w / 2 - pad, -h / 2 - pad, w + pad * 2, h + pad * 2); g.drawImage(edge, -w / 2 - pad, -h / 2 - pad, w + pad * 2, h + pad * 2);
+      g.shadowBlur = 0; g.drawImage(body, -w / 2, -h / 2, w, h); g.restore();
+    };
+    const ring = (cx, cy, R, half) => { g.save(); g.translate(cx, cy); g.rotate(-0.14); g.scale(1, 0.26); g.shadowColor = CYAN; g.shadowBlur = 18; g.strokeStyle = CYAN; g.lineWidth = 8;
+      g.beginPath(); half === 'back' ? g.arc(0, 0, R, Math.PI, 2 * Math.PI) : g.arc(0, 0, R, 0, Math.PI); g.stroke(); g.restore(); };
+    const cx = LW / 2, cy = 120, hz = 214;
+    // the neon grid, fading out to the sides and the bottom so the logo has no hard edges
+    const gr = document.createElement('canvas'); gr.width = LW * 2; gr.height = LH * 2; const q = gr.getContext('2d'); q.scale(2, 2);
+    q.strokeStyle = PINK; q.shadowColor = PINK; q.shadowBlur = 8; q.lineWidth = 1.4;
+    for (let i = -12; i <= 12; i++) { q.beginPath(); q.moveTo(cx + i * 14, hz); q.lineTo(cx + i * 90, LH); q.stroke(); }
+    for (let j = 0; j < 7; j++) { const yy = hz + 4 + j * j * 3.2; q.beginPath(); q.moveTo(0, yy); q.lineTo(LW, yy); q.stroke(); }
+    q.shadowBlur = 14; q.lineWidth = 2.5; q.beginPath(); q.moveTo(0, hz); q.lineTo(LW, hz); q.stroke();
+    q.globalCompositeOperation = 'destination-in'; q.shadowBlur = 0;
+    const fx = q.createLinearGradient(0, 0, LW, 0); fx.addColorStop(0, 'rgba(0,0,0,0)'); fx.addColorStop(0.22, '#000'); fx.addColorStop(0.78, '#000'); fx.addColorStop(1, 'rgba(0,0,0,0)'); q.fillStyle = fx; q.fillRect(0, 0, LW, LH);
+    const fy = q.createLinearGradient(0, hz, 0, LH); fy.addColorStop(0, '#000'); fy.addColorStop(0.55, 'rgba(0,0,0,0.7)'); fy.addColorStop(1, 'rgba(0,0,0,0)'); q.fillStyle = fy; q.fillRect(0, hz - 20, LW, LH);
+    g.drawImage(gr, 0, 0, LW, LH);
+    // the ringed sunset planet: far half of the ring, the planet, then the near half
+    ring(cx, cy, 200, 'back');
+    const r = 84; g.save(); g.beginPath(); g.arc(cx, cy, r, 0, 7); g.clip();
+    g.fillStyle = grad(cy - r, r * 2, [[0, '#fff36a'], [0.35, '#ffb000'], [0.65, '#ff3d7a'], [1, '#a0007a']]); g.fillRect(cx - r, cy - r, r * 2, r * 2);
+    g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 7; i++) g.fillRect(cx - r, cy + r * 0.02 + i * r * 0.14, r * 2, 2 + i * 1.8); g.restore();
+    g.save(); g.beginPath(); g.arc(cx, cy, r, Math.PI * 1.02, Math.PI * 1.98); g.shadowColor = '#fff36a'; g.shadowBlur = 20; g.strokeStyle = '#fff36a'; g.lineWidth = 2.5; g.stroke(); g.restore();
+    ring(cx, cy, 200, 'front');
+    // the Hornet streaking past with a gold trail
+    const x0 = cx + 70, y0 = cy - 30, x1 = cx + 190, y1 = cy - 58, tr = g.createLinearGradient(x0, y0, x1, y1); tr.addColorStop(0, 'rgba(0,0,0,0)'); tr.addColorStop(1, GOLD);
+    g.save(); g.strokeStyle = tr; g.lineWidth = 5; g.lineCap = 'round'; g.shadowColor = GOLD; g.shadowBlur = 14; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); g.restore();
+    sil('shipCard_hornet', x1, y1, 1.05 / 3, '#0b0620', GOLD, 1.25);
+    // chrome HIVE
+    const CHROME = [[0, '#ffffff'], [0.38, '#38b6ff'], [0.49, '#e8f9ff'], [0.51, '#ffffff'], [0.54, '#3a0a6e'], [0.78, '#ff3df0'], [1, '#ffd0ff']];
+    word('HIVE', cx, 270, 96, (t, by) => {
+      g.shadowColor = PINK; g.shadowBlur = 34; g.strokeStyle = '#0a0118'; g.lineWidth = 96 * 0.14; g.strokeText(t, 0, by); g.strokeText(t, 0, by); g.shadowBlur = 0;
+      g.fillStyle = grad(by - 96 * CAP, 96 * CAP, CHROME); g.fillText(t, 0, by); g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 2.2; g.strokeText(t, 0, by); });
+    // neon outline OVERDRIVE
+    word('OVERDRIVE', cx, 318, 40, (t, by) => {
+      g.shadowColor = PINK; g.shadowBlur = 18; g.strokeStyle = PINK; g.lineWidth = 4; g.strokeText(t, 0, by); g.shadowBlur = 0; g.strokeStyle = '#ffffff'; g.lineWidth = 1.3; g.strokeText(t, 0, by); });
+    tex.refresh();
+  }
   buildTitle() {
     const c = this.titleUI = this.add.container(0, 0).setDepth(110);
-    c.add(this.add.text(W / 2, 104, 'HIVE', st(66, '#ff5fd2')).setOrigin(0.5));
-    c.add(this.add.text(W / 2, 162, 'OVERDRIVE', st(42, '#ffd166')).setOrigin(0.5));
+    this.makeLogo(); c.add(this.logo = this.add.image(W / 2, LOGO_BIG.y, 'logo').setScale(LOGO_BIG.s));   // big on the start screen, small above the menu
     this.titleHint = this.add.text(W / 2, 206, '', st(15, '#8a83b8')).setOrigin(0.5); c.add(this.titleHint);
     this.shipUI = this.add.container(0, 0); c.add(this.shipUI);
     this.cards = SHIPS.map((sh, i) => this.buildCard(i));
@@ -1332,8 +1383,8 @@ class Game extends Phaser.Scene {
     this.menuBtns = [['PLAY', '#ffd166', 0xffd166, () => this.goShips()], ['LEADERBOARD', '#ffc21a', 0xffc21a, () => this.openPanel('leaderboard')], ['HOW TO PLAY', '#5ff2ff', 0x5ff2ff, () => this.openPanel('howto')],
       ['SETTINGS', '#a49dcc', 0x8a83b8, () => this.openPanel('settings')]]
       .map(([label, css, col, fn], i) => this.addButton(m, W / 2, 400 + i * 104 + (i ? 20 : 0), 340, i ? 76 : 96, label, css, col, fn, inMenu, i ? 24 : 38));
-    this.menuBtns.push(this.addButton(m, W / 2 - 87, 732, 166, 76, 'STORY', '#a49dcc', 0x8a83b8, () => this.openPanel('story'), inMenu, 22));
-    this.menuBtns.push(this.addButton(m, W / 2 + 87, 732, 166, 76, 'CREDITS', '#a49dcc', 0x8a83b8, () => this.openPanel('credits'), inMenu, 22));
+    // STORY is hidden for now (the panel is still there for later): CREDITS takes the full row
+    this.menuBtns.push(this.addButton(m, W / 2, 732, 340, 76, 'CREDITS', '#a49dcc', 0x8a83b8, () => this.openPanel('credits'), inMenu, 24));
     this.contBtn = this.addButton(m, W / 2, 292, 340, 60, '', '#a8ffe0', 0xa8ffe0, () => this.continueRun(), () => inMenu() && !!Save.get('run'), 20);
     this.tweens.add({ targets: this.menuBtns[0].rect, alpha: 0.7, duration: 700, yoyo: true, repeat: -1 });
     this.shipBack = this.addButton(this.shipUI, W / 2, 790, 200, 52, '‹  MENU', '#a49dcc', 0x2a2166, () => this.backToMenu(), () => this.state === 'title' && this.titleStep === 'ship', 18);
@@ -1341,8 +1392,6 @@ class Game extends Phaser.Scene {
     // "TAP TO START": the first tap is what lets the browser play sound, so the title music starts with it
     const tapText = this.touch ? 'TAP TO START' : 'PRESS ANY KEY';
     this.startUI = this.add.container(0, 0); c.addAt(this.startUI, 0);   // behind the logo
-    // a large faded watermark of your last ship that pulses on the beat
-    this.startMark = this.add.image(W / 2, 480, 'shipCard_hornet').setScale(2.5).setAlpha(0.07); this.startUI.add(this.startMark);
     const go = this.add.text(W / 2, 780, tapText, st(30, '#a8ffe0')).setOrigin(0.5); this.startUI.add(go);
     this.lights = this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.82).setDepth(112);   // the cabinet's lights are off until the first tap
     this.tweens.add({ targets: go, alpha: 0.25, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -1350,7 +1399,7 @@ class Game extends Phaser.Scene {
       ? 'Drag anywhere to fly. Your guns fire on their own.\nHold your finger still to focus. Pink button: nova bomb.'
       : 'Arrows/WASD fly, Shift focus.  B: nova bomb   P: pause   M: sound';
     c.add(this.titleHelp = this.add.text(W / 2, 880, help, { ...st(15, '#8a83b8'), align: 'center', lineSpacing: 6 }).setOrigin(0.5));
-    this.titleStep = 'dark'; this.menuUI.setVisible(false); this.updateTitleHint(); this.setMenuSel(0); this.refreshMenu(); this.titleShipLook();
+    this.titleStep = 'dark'; this.menuUI.setVisible(false); this.updateTitleHint(); this.setMenuSel(0); this.refreshMenu(); this.logoTo(true); this.logoLit(false);
     this.titleHint.setVisible(false); this.titleHelp.setVisible(false);
   }
   updateTitleHint() {
@@ -1499,29 +1548,31 @@ class Game extends Phaser.Scene {
     this.contBtn.rect.setVisible(!!run); this.contBtn.text.setVisible(!!run).setText(run ? `CONTINUE  LEVEL ${run.level + 1}  ${SHIPS[run.ship].name}` : '');
     // lay the buttons out; a saved run adds CONTINUE on top
     const place = (b, y, h) => { b.y = y; b.h = h; b.rect.setPosition(b.x, y).setSize(b.w, h); b.rect.setDisplaySize(b.w, h); b.text.setPosition(b.x, y); };
-    const [play, lb, how, set, story, cred] = this.menuBtns;
-    if (run) { place(this.contBtn, 296, 54); place(play, 370, 78); place(lb, 458, 66); place(how, 536, 66); place(set, 614, 66); place(story, 692, 66); place(cred, 692, 66); }
-    else { place(play, 372, 90); place(lb, 476, 70); place(how, 560, 70); place(set, 644, 70); place(story, 728, 70); place(cred, 728, 70); }
+    const [play, lb, how, set, cred] = this.menuBtns;
+    if (run) { place(this.contBtn, 296, 54); place(play, 370, 78); place(lb, 458, 66); place(how, 536, 66); place(set, 614, 66); place(cred, 692, 66); }
+    else { place(play, 372, 90); place(lb, 476, 70); place(how, 560, 70); place(set, 644, 70); place(cred, 728, 70); }
   }
-  // the start screen's watermark: the ship you last played, as a faded silhouette
-  titleShipLook() {
-    const sh = SHIPS[Phaser.Math.Clamp(+Save.get('lastShip', 0) || 0, 0, SHIPS.length - 1)];
-    this.startMark.setTexture('shipCard_' + sh.id).setTintFill(Phaser.Display.Color.HexStringToColor(sh.col).color);   // a flat silhouette in the ship's colour
+  // the logo: big in the middle of the start screen, or small above the menu (sliding there when anim is set)
+  logoTo(big, anim) {
+    const L = big ? LOGO_BIG : LOGO_SMALL; this.tweens.killTweensOf(this.logo); this.logo.setAlpha(1);
+    if (anim) this.tweens.add({ targets: this.logo, y: L.y, scale: L.s, duration: 520, ease: 'Cubic.easeInOut' });
+    else this.logo.setPosition(W / 2, L.y).setScale(L.s);
   }
+  // lights off: the logo's neon is dead (dark grey), lights on: full colour
+  logoLit(on) { if (on) this.logo.clearTint(); else this.logo.setTint(0x3a3550); }
   // first tap: the lights flicker on (old arcade style) and the title music starts; second tap: on to the menu
   pressStart() {
     if (this.titleStep === 'dark') {
       this.titleStep = 'lighting'; Snd.init(); Snd.play('powerOn'); this.titleMusic();
-      [[0, 0.2], [70, 0.82], [130, 0.12], [210, 0.76], [300, 0.06], [390, 0.6], [520, 0]].forEach(([ms, a]) => this.time.delayedCall(ms, () => this.lights.setAlpha(a)));
+      [[0, 0.2], [70, 0.82], [130, 0.12], [210, 0.76], [300, 0.06], [390, 0.6], [520, 0]].forEach(([ms, a]) => this.time.delayedCall(ms, () => { this.lights.setAlpha(a); this.logoLit(a < 0.5); }));
       this.time.delayedCall(560, () => { this.lights.setVisible(false); if (this.titleStep === 'lighting') this.titleStep = 'start'; });
       return;
     }
     if (this.titleStep !== 'start') return;
-    Snd.play('choose');
-    if (!Save.get('introSeen', 0)) this.openPanel('story');                  // first visit: the story, then the menu
-    else this.backToMenu();
+    Snd.play('choose'); this.backToMenu(true);                               // (the story on first visit is hidden for now)
   }
-  backToMenu() {
+  backToMenu(slide) {
+    this.logoTo(false, slide); this.logoLit(true);
     this.stopDemo(); this.titleStep = 'menu'; this.refreshMenu(); this.startUI.setVisible(false); this.lights.setVisible(false); this.titleHint.setVisible(true); this.titleHelp.setVisible(true);
     this.shipUI.setVisible(false); this.diffUI.setVisible(false); this.menuUI.setVisible(true); this.cards.forEach(k => k.flash.setAlpha(0));
     this.updateTitleHint();
@@ -2672,9 +2723,9 @@ class Game extends Phaser.Scene {
     if (this.state === 'title') {
       this.updateDemo(dt);
       if (this.player.visible) { this.player.setVisible(false); this.thrust.stop(); }
-      if (this.titleStep === 'start') {                                // lights on: the watermark flashes on each beat of the title theme
+      if (this.titleStep === 'start') {                                // lights on: the logo pulses on each beat of the title theme
         const beat = Mus.on && Mus.song && Mus.song.title ? this.beatPulse : Math.exp(-((this.t * 112 / 60) % 1) * 5);
-        this.startMark.setAlpha(0.05 + 0.13 * beat).setScale(2.5 * (1 + 0.025 * beat));
+        this.logo.setScale(LOGO_BIG.s * (1 + 0.02 * beat));
       }
       return;
     }
