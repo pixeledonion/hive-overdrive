@@ -149,7 +149,7 @@ Done so far:
 
 - **Title theme:** a melodic retro-arcade loop (112 BPM, D dorian, 808 kick and snare, 909 hats, offbeat bass, arpeggio, pads, plucked melody; about 69 seconds: intro, build, drop, breakdown) plays on the menus. It starts on the first tap (phones block sound until then) and returns when you go back to the menu.
 
-- **Start screen:** the game opens on the logo with a blinking TAP TO START (PRESS ANY KEY on computers). Browsers block sound until the first tap, so this tap starts the title theme; the app versions can start the music straight away. The last ship you played flies in a smooth figure-of-eight below the logo on the start screen and the menu.
+- **Start screen:** only the logo, a blinking TAP TO START (PRESS ANY KEY on computers) and a large faded silhouette of the last ship you played, which pulses on the beat (to the title theme in the apps; at its 112 BPM tempo on the web, where sound can only start after the first tap). That first tap starts the title theme and opens the menu. The menu has no ship.
 
 Still to do for 1.0: app packaging (Capacitor), haptics, Android back button, safe-area check on notched phones, icons, screenshots and store listings.
 

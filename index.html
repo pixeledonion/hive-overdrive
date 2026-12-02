@@ -1306,15 +1306,17 @@ class Game extends Phaser.Scene {
     this.shipUI.setVisible(false); this.menuSel = 0;
     // "TAP TO START": the first tap is what lets the browser play sound, so the title music starts with it
     const tapText = this.touch ? 'TAP TO START' : 'PRESS ANY KEY';
-    this.startUI = this.add.container(0, 0); c.add(this.startUI);
-    const go = this.add.text(W / 2, 640, tapText, st(30, '#a8ffe0')).setOrigin(0.5); this.startUI.add(go);
+    this.startUI = this.add.container(0, 0); c.addAt(this.startUI, 0);   // behind the logo
+    // a large faded watermark of your last ship that pulses on the beat
+    this.startMark = this.add.image(W / 2, 480, 'shipCard_hornet').setScale(2.5).setAlpha(0.07); this.startUI.add(this.startMark);
+    const go = this.add.text(W / 2, 780, tapText, st(30, '#a8ffe0')).setOrigin(0.5); this.startUI.add(go);
     this.tweens.add({ targets: go, alpha: 0.25, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    this.startUI.add(this.add.text(W / 2, 700, '\u00a9 2026 ' + CREDIT_NAME, st(14, '#8a83b8')).setOrigin(0.5));
     const help = this.touch
       ? 'Drag anywhere to fly. Your guns fire on their own.\nHold your finger still to focus. Pink button: nova bomb.'
       : 'Arrows/WASD fly, Shift focus.  B: nova bomb   P: pause   M: sound';
-    c.add(this.add.text(W / 2, 880, help, { ...st(15, '#8a83b8'), align: 'center', lineSpacing: 6 }).setOrigin(0.5));
+    c.add(this.titleHelp = this.add.text(W / 2, 880, help, { ...st(15, '#8a83b8'), align: 'center', lineSpacing: 6 }).setOrigin(0.5));
     this.titleStep = 'start'; this.menuUI.setVisible(false); this.updateTitleHint(); this.setMenuSel(0); this.refreshMenu(); this.titleShipLook();
+    this.titleHint.setVisible(false); this.titleHelp.setVisible(false);
   }
   updateTitleHint() {
     this.titleHint.setText(this.titleStep === 'menu' || this.titleStep === 'start' ? (this.hi > 0 ? 'BEST  ' + this.hi.toLocaleString() : 'Fly fast. Sting close. Burn the brood.') : this.titleStep === 'ship'
@@ -1452,25 +1454,23 @@ class Game extends Phaser.Scene {
   refreshMenu() {
     const run = Save.get('run');
     this.contBtn.rect.setVisible(!!run); this.contBtn.text.setVisible(!!run).setText(run ? `CONTINUE  LEVEL ${run.level + 1}  ${SHIPS[run.ship].name}` : '');
-    // lay the buttons out below the flying ship; a saved run adds CONTINUE on top
+    // lay the buttons out; a saved run adds CONTINUE on top
     const place = (b, y, h) => { b.y = y; b.h = h; b.rect.setPosition(b.x, y).setSize(b.w, h); b.rect.setDisplaySize(b.w, h); b.text.setPosition(b.x, y); };
     const [play, how, set, story, cred] = this.menuBtns;
-    if (run) { place(this.contBtn, 396, 58); place(play, 476, 78); place(how, 566, 68); place(set, 646, 68); place(story, 726, 68); place(cred, 726, 68); }
-    else { place(play, 432, 92); place(how, 548, 74); place(set, 640, 74); place(story, 732, 74); place(cred, 732, 74); }
+    if (run) { place(this.contBtn, 316, 60); place(play, 410, 88); place(how, 516, 74); place(set, 608, 74); place(story, 700, 74); place(cred, 700, 74); }
+    else { place(play, 380, 96); place(how, 500, 76); place(set, 596, 76); place(story, 692, 76); place(cred, 692, 76); }
   }
-  // the title's flying ship: the ship you last played, swaying and banking below the logo
+  // the start screen's watermark: the ship you last played, as a faded silhouette
   titleShipLook() {
-    const id = SHIPS[Phaser.Math.Clamp(+Save.get('lastShip', 0) || 0, 0, SHIPS.length - 1)].id, nw = id === 'nightwasp';
-    this.player.setTexture('ship_' + id).setScale(1.2).setAlpha(1);
-    if (this.pGlow) { this.pGlow.color = nw ? 0xe864ff : 0x5ff2ff; this.pGlow.outerStrength = 1.0; }
-    this.thrust.ops.tint.loadConfig({ tint: nw ? [0xe864ff, 0xff5fd2, 0xc070ff] : [0xffffff, 0x5ff2ff, 0x3d7dff] });
+    const sh = SHIPS[Phaser.Math.Clamp(+Save.get('lastShip', 0) || 0, 0, SHIPS.length - 1)];
+    this.startMark.setTexture('shipCard_' + sh.id).setTintFill(Phaser.Display.Color.HexStringToColor(sh.col).color);   // a flat silhouette in the ship's colour
   }
   pressStart() {
     if (this.titleStep !== 'start') return;
     Snd.play('choose'); this.titleMusic(); this.backToMenu();
   }
   backToMenu() {
-    this.stopDemo(); this.titleStep = 'menu'; this.refreshMenu(); this.startUI.setVisible(false); this.titleShipLook();
+    this.stopDemo(); this.titleStep = 'menu'; this.refreshMenu(); this.startUI.setVisible(false); this.titleHint.setVisible(true); this.titleHelp.setVisible(true);
     this.shipUI.setVisible(false); this.diffUI.setVisible(false); this.menuUI.setVisible(true); this.cards.forEach(k => k.flash.setAlpha(0));
     this.updateTitleHint();
   }
@@ -2504,11 +2504,11 @@ class Game extends Phaser.Scene {
 
     if (this.state === 'title') {
       this.updateDemo(dt);
-      const fly = (this.titleStep === 'menu' || this.titleStep === 'start') && !(this.panel && this.panel.kind === 'story');
-      if (fly !== this.player.visible) { this.player.setVisible(fly); if (fly) this.thrust.start(); else this.thrust.stop(); }
-      // a smooth figure-of-eight sway with banking, just below the logo
-      this.player.x = W / 2 + Math.sin(this.t * 0.7) * 110; this.player.y = (this.titleStep === 'start' ? 420 : 286) + Math.sin(this.t * 1.4) * 12;
-      this.player.rotation = Math.cos(this.t * 0.7) * -0.22;
+      if (this.player.visible) { this.player.setVisible(false); this.thrust.stop(); }
+      if (this.titleStep === 'start') {                                // the watermark flashes on each beat (at the title tempo until the music can start)
+        const beat = Mus.on && Mus.song && Mus.song.title ? this.beatPulse : Math.exp(-((this.t * 112 / 60) % 1) * 5);
+        this.startMark.setAlpha(0.05 + 0.13 * beat).setScale(2.5 * (1 + 0.025 * beat));
+      }
       return;
     }
     if (this.hitStop > 0) { this.hitStop -= dt; return; }
