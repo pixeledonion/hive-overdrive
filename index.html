@@ -1157,6 +1157,7 @@ class Game extends Phaser.Scene {
     this.input.keyboard.on('keydown', ev => {
       const k = ev.key.toLowerCase();
       if (this.panel) { this.panelKey(k); return; }
+      if (this.state === 'title' && this.titleStep === 'start') { this.pressStart(); return; }
       if (this.state === 'title' && this.titleStep === 'menu') {
         if (k === 'arrowup' || k === 'w') this.setMenuSel(this.menuSel - 1);
         else if (k === 'arrowdown' || k === 's') this.setMenuSel(this.menuSel + 1);
@@ -1185,6 +1186,7 @@ class Game extends Phaser.Scene {
     this.input.on('pointerdown', () => this.titleMusic()); this.input.keyboard.on('keydown', () => this.titleMusic());   // sound may only start after a tap
     this.input.on('pointerdown', p => {
       if (this.panel) { this.panelSwipe = { x: p.x, y: p.y }; if (this.panel.scroll) this.panel.scroll.held = true; this.panelHit = this.hitButton(p); return; }
+      if (this.state === 'title' && this.titleStep === 'start') { this.pressStart(); return; }
       if (this.state === 'title') this.swipe = { x: p.x, y: p.y };
       if (this.hitButton(p)) { this.swipe = null; return; }
       if (this.state === 'play' && !this.paused) { this.drag = { x: p.x, y: p.y }; this.stillT = 0; }
@@ -1302,14 +1304,20 @@ class Game extends Phaser.Scene {
     this.tweens.add({ targets: this.menuBtns[0].rect, alpha: 0.7, duration: 700, yoyo: true, repeat: -1 });
     this.shipBack = this.addButton(this.shipUI, W / 2, 790, 200, 52, '‹  MENU', '#a49dcc', 0x2a2166, () => this.backToMenu(), () => this.state === 'title' && this.titleStep === 'ship', 18);
     this.shipUI.setVisible(false); this.menuSel = 0;
+    // "TAP TO START": the first tap is what lets the browser play sound, so the title music starts with it
+    const tapText = this.touch ? 'TAP TO START' : 'PRESS ANY KEY';
+    this.startUI = this.add.container(0, 0); c.add(this.startUI);
+    const go = this.add.text(W / 2, 640, tapText, st(30, '#a8ffe0')).setOrigin(0.5); this.startUI.add(go);
+    this.tweens.add({ targets: go, alpha: 0.25, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.startUI.add(this.add.text(W / 2, 700, '\u00a9 2026 ' + CREDIT_NAME, st(14, '#8a83b8')).setOrigin(0.5));
     const help = this.touch
       ? 'Drag anywhere to fly. Your guns fire on their own.\nHold your finger still to focus. Pink button: nova bomb.'
       : 'Arrows/WASD fly, Shift focus.  B: nova bomb   P: pause   M: sound';
     c.add(this.add.text(W / 2, 880, help, { ...st(15, '#8a83b8'), align: 'center', lineSpacing: 6 }).setOrigin(0.5));
-    this.titleStep = 'menu'; this.updateTitleHint(); this.setMenuSel(0); this.refreshMenu();
+    this.titleStep = 'start'; this.menuUI.setVisible(false); this.updateTitleHint(); this.setMenuSel(0); this.refreshMenu(); this.titleShipLook();
   }
   updateTitleHint() {
-    this.titleHint.setText(this.titleStep === 'menu' ? (this.hi > 0 ? 'BEST  ' + this.hi.toLocaleString() : 'Fly fast. Sting close. Burn the brood.') : this.titleStep === 'ship'
+    this.titleHint.setText(this.titleStep === 'menu' || this.titleStep === 'start' ? (this.hi > 0 ? 'BEST  ' + this.hi.toLocaleString() : 'Fly fast. Sting close. Burn the brood.') : this.titleStep === 'ship'
       ? (this.touch ? 'Swipe to browse, tap a ship to choose it' : 'Left/Right to browse, Enter to choose')
       : (this.touch ? 'Choose your difficulty' : 'Enter or E: easy   H: hard   Esc: back'));
   }
@@ -1439,14 +1447,30 @@ class Game extends Phaser.Scene {
     this.menuBtns.forEach((b, j) => b.rect.setStrokeStyle(j === this.menuSel && !this.touch ? 5 : 2.5, b.col));
   }
   goShips() {
-    this.titleStep = 'ship'; this.menuUI.setVisible(false); this.shipUI.setVisible(true); this.layoutCards(false); this.updateTitleHint(); this.demoIdle = 0;
+    this.titleStep = 'ship'; this.menuUI.setVisible(false); this.startUI.setVisible(false); this.shipUI.setVisible(true); this.layoutCards(false); this.updateTitleHint(); this.demoIdle = 0;
   }
   refreshMenu() {
     const run = Save.get('run');
     this.contBtn.rect.setVisible(!!run); this.contBtn.text.setVisible(!!run).setText(run ? `CONTINUE  LEVEL ${run.level + 1}  ${SHIPS[run.ship].name}` : '');
+    // lay the buttons out below the flying ship; a saved run adds CONTINUE on top
+    const place = (b, y, h) => { b.y = y; b.h = h; b.rect.setPosition(b.x, y).setSize(b.w, h); b.rect.setDisplaySize(b.w, h); b.text.setPosition(b.x, y); };
+    const [play, how, set, story, cred] = this.menuBtns;
+    if (run) { place(this.contBtn, 396, 58); place(play, 476, 78); place(how, 566, 68); place(set, 646, 68); place(story, 726, 68); place(cred, 726, 68); }
+    else { place(play, 432, 92); place(how, 548, 74); place(set, 640, 74); place(story, 732, 74); place(cred, 732, 74); }
+  }
+  // the title's flying ship: the ship you last played, swaying and banking below the logo
+  titleShipLook() {
+    const id = SHIPS[Phaser.Math.Clamp(+Save.get('lastShip', 0) || 0, 0, SHIPS.length - 1)].id, nw = id === 'nightwasp';
+    this.player.setTexture('ship_' + id).setScale(1.2).setAlpha(1);
+    if (this.pGlow) { this.pGlow.color = nw ? 0xe864ff : 0x5ff2ff; this.pGlow.outerStrength = 1.0; }
+    this.thrust.ops.tint.loadConfig({ tint: nw ? [0xe864ff, 0xff5fd2, 0xc070ff] : [0xffffff, 0x5ff2ff, 0x3d7dff] });
+  }
+  pressStart() {
+    if (this.titleStep !== 'start') return;
+    Snd.play('choose'); this.titleMusic(); this.backToMenu();
   }
   backToMenu() {
-    this.stopDemo(); this.titleStep = 'menu'; this.refreshMenu();
+    this.stopDemo(); this.titleStep = 'menu'; this.refreshMenu(); this.startUI.setVisible(false); this.titleShipLook();
     this.shipUI.setVisible(false); this.diffUI.setVisible(false); this.menuUI.setVisible(true); this.cards.forEach(k => k.flash.setAlpha(0));
     this.updateTitleHint();
   }
@@ -1582,7 +1606,7 @@ class Game extends Phaser.Scene {
   buildStory(c) {
     const im = (a, k, x, y, sc = 1) => { const o = this.add.image(x, y, k).setScale(sc); a.add(o); return o; };
     const rise = (a, k, x, y) => { const o = im(a, k, x, y, 1.1); this.tweens.add({ targets: o, y: y - 120, alpha: 0, rotation: 2, duration: 2600, repeat: -1, delay: Math.random() * 1500 }); };
-    const done = () => { Save.set('introSeen', 1); this.closePanel(); };
+    const done = () => { Save.set('introSeen', 1); this.closePanel(); if (this.state === 'title' && this.titleStep === 'start') this.backToMenu(); };
     c.backLabel = 'SKIP'; c.onBack = done;
     this.slides(c, [
       { text: 'Out of the dark between stars came the Hive: a living fortress of glass and gold, humming a song no one could understand.\n\nWherever it passed, the stars went dim.',
@@ -1639,7 +1663,7 @@ class Game extends Phaser.Scene {
       : ['Arrow keys or WASD to fly', 'Your guns fire on their own', 'Hold Shift to focus', 'Press B for a nova bomb'];
     lines.forEach((t, i) => this.time.delayedCall(1200 + i * 3600, () => {
       if (this.state !== 'play' || this.dead) return;
-      const o = this.add.text(W / 2, H - 300, t, st(22, '#a8ffe0')).setOrigin(0.5).setDepth(120).setAlpha(0);
+      const o = this.add.text(W / 2, H - 300, t, st(22, '#a8ffe0')).setOrigin(0.5).setDepth(120).setAlpha(0); (this.hintTexts = this.hintTexts || []).push(o);
       this.tweens.add({ targets: o, alpha: 1, duration: 300, yoyo: true, hold: 2600, onComplete: () => o.destroy() });
     }));
   }
@@ -1671,6 +1695,7 @@ class Game extends Phaser.Scene {
   // back to the main menu from a game: clear the field, stop the music and show the menu
   goTitle() {
     Mus.stop(); this.state = 'title'; this.dead = false; this.boss = null; this.focus = false; this.drag = null;
+    (this.hintTexts || []).forEach(o => o.active && o.destroy()); this.hintTexts = [];
     if (this.shopUI) { this.shopUI.destroy(); this.shopUI = null; }
     this.enemies.forEach(e => { (e.extras || []).forEach(x => x.destroy()); e.destroy(); }); this.enemies = []; this.queue = []; this.spawnQ = []; this.waveRunning = false;
     this.pShots.clear(); this.eShots.clear(); this.pickups.clear(); this.resetBeam();
@@ -1739,8 +1764,8 @@ class Game extends Phaser.Scene {
     this.up = { rate: 0, missile: 0, magnet: 0 };
     this.enemies.forEach(e => { (e.extras || []).forEach(x => x.destroy()); e.destroy(); }); this.enemies = [];
     this.pShots.clear(); this.eShots.clear(); this.pickups.clear(); this.resetBeam();
-    this.ship = SHIPS[this.shipSel];
-    this.player.setTexture('ship_' + this.ship.id).setVisible(true).setPosition(W / 2, H - 220).setAlpha(1);
+    this.ship = SHIPS[this.shipSel]; Save.set('lastShip', this.shipSel);
+    this.player.setTexture('ship_' + this.ship.id).setScale(1).setVisible(true).setPosition(W / 2, H - 220).setAlpha(1);
     this.hud.lives.forEach(im => im.setTexture('shipMini_' + this.ship.id));
     // the Nightwasp's glow, booster flame, sting rings, shield bubble and focus dot are a reddish light purple
     const nw = this.ship.id === 'nightwasp', aura = 0xe864ff;
@@ -2479,8 +2504,11 @@ class Game extends Phaser.Scene {
 
     if (this.state === 'title') {
       this.updateDemo(dt);
-      this.player.setVisible(false); this.player.x = W / 2 + Math.sin(this.t * 0.9) * 60; this.player.y = H - 250 + Math.sin(this.t * 1.7) * 8;
-      this.player.rotation = Math.cos(this.t * 0.9) * -0.15;
+      const fly = (this.titleStep === 'menu' || this.titleStep === 'start') && !(this.panel && this.panel.kind === 'story');
+      if (fly !== this.player.visible) { this.player.setVisible(fly); if (fly) this.thrust.start(); else this.thrust.stop(); }
+      // a smooth figure-of-eight sway with banking, just below the logo
+      this.player.x = W / 2 + Math.sin(this.t * 0.7) * 110; this.player.y = (this.titleStep === 'start' ? 420 : 286) + Math.sin(this.t * 1.4) * 12;
+      this.player.rotation = Math.cos(this.t * 0.7) * -0.22;
       return;
     }
     if (this.hitStop > 0) { this.hitStop -= dt; return; }
