@@ -97,6 +97,21 @@ const DEV = /[?&]dev=1(&|$)/.test(location.search);
 const SPREAD_SETS = [[0], [-0.05, 0.05], [-0.14, 0, 0.14], [-0.22, -0.07, 0.07, 0.22], [-0.3, -0.15, 0, 0.15, 0.3],
   [-0.34, -0.2, -0.07, 0.07, 0.2, 0.34], [-0.4, -0.27, -0.13, 0, 0.13, 0.27, 0.4], [-0.44, -0.33, -0.22, -0.11, 0, 0.11, 0.22, 0.33, 0.44]];
 const BEAM_W = [6, 9, 12, 16, 22, 26, 30, 34];
+// Power balance: each level keeps its look (bullet count, beam width, orb size) but damage is scaled so level 8 hits as
+// hard as level 5 used to, with the levels in between spread evenly. POWER_F[weapon][level - 1] multiplies damage.
+const CRYSTAL_POINTS = 15;                                               // each crystal picked up adds to your score
+const CHARGES_FOR = L => L + 2;                                          // P pickups needed to go from level L to L + 1
+const POWER_F = (() => {
+  const shards = [6, 8, 10, 13, 16, 19, 22, 26];
+  const old = {                                                           // rough damage-per-second of each level before
+    spread: [1, 2, 3, 4, 5, 6, 7, 9].map((n, i) => n * (i === 7 ? 1.3 : 1)),
+    laser: [8, 13, 18, 23, 28, 32, 36, 40].map((d, i) => d * (i === 7 ? 1.25 : 1)),
+    pollen: shards.map((n, i) => 2 + i + 0.5 * n),
+  };
+  const f = {};
+  for (const w in old) f[w] = old[w].map((v, i) => { const m = 1 + i * 4 / 7, lo = Math.floor(m), fr = m - lo; return (old[w][lo - 1] + ((old[w][lo] || 0) - old[w][lo - 1]) * fr) / v; });
+  return f;
+})();
 const POLLEN_SCALE = [0.45, 0.6, 0.75, 0.95, 1.2, 1.35, 1.5, 1.7];
 const POLLEN_SHARDS = [6, 8, 10, 13, 16, 19, 22, 26];   // test: weapon capsules switched off, so each ship keeps its own weapon
 // the three ships: each starts with its own weapon, can power that weapon to level 8 (others stop at 5),
@@ -207,7 +222,7 @@ const Save = {
   get(k, d = null) { try { const v = localStorage.getItem('hive-' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('hive-' + k, JSON.stringify(v)); } catch (e) {} },
 };
-const SETTINGS = Object.assign({ music: 8, fx: 10, vibrate: true, muted: false }, Save.get('settings', {}));   // volumes 0-10
+const SETTINGS = Object.assign({ music: 8, fx: 10, vibrate: true, muted: false, leftHanded: false }, Save.get('settings', {}));   // volumes 0-10
 const saveSettings = () => Save.set('settings', SETTINGS);
 // ---------- world leaderboard (netlify/functions/leaderboard.mjs on the Netlify site; the apps use the same address) ----------
 const LB = {
@@ -226,8 +241,8 @@ const HOWTO = [
   ['FLY', 'Drag anywhere to fly. Your ship follows your finger with a gap, so your thumb never hides it.\n\nYour guns fire on their own.', 'arrows or WASD to fly. P pauses, M turns sound on and off.', 'fly'],
   ['FOCUS', 'Hold your finger still for a moment to focus. Your wings open, you slow down for fine dodging, and your gun tightens into its strongest form.\n\nThe glowing dot is your true hitbox. Only that dot can be hit.', 'hold Shift.', 'focus'],
   ['WEAPONS AND POWER', 'Catch P to charge your weapon. Each level needs more charges, shown as pips by the weapon name.\n\nYour ship\'s own weapon climbs to level 8. Getting hit costs one level.\n\nMint is always yours. Every other colour is the Hive.', '', 'power'],
-  ['CRYSTALS AND THE HANGAR', 'Every enemy drops mint crystals. Fly near them and they pull in.\n\nAfter each boss you land in the Hangar. Spend crystals on Overclock, your ship\'s special ability, Crystal Magnet, Shield Cells, Nova Bombs and Spare Hulls.', '', 'crystals'],
-  ['PICKUPS', 'P: power charge.\nH: shield. Takes one hit for you. Hold up to 3.\nB: nova bomb. Wipes enemy bullets and hits everything on screen. Hold up to 5.\n\nTap the pink button to fire a nova bomb.', 'B fires a nova bomb.', 'pickups'],
+  ['CRYSTALS AND THE HANGAR', 'Every enemy drops mint crystals. Fly near them and they pull in.\n\nAfter each boss you land in the Hangar. Spend crystals on Overclock, your ship\'s special ability, Crystal Magnet, Nova Bombs and Spare Hulls. Each crystal also adds 15 points.', '', 'crystals'],
+  ['PICKUPS', 'P: power charge.\nH: shield. Takes one hit for you, then it\'s gone.\nB: nova bomb. Wipes enemy bullets and hits everything on screen. Hold up to 5.\n\nTap the pink button to fire a nova bomb.', 'B fires a nova bomb.', 'pickups'],
   ['SCORING', 'CHAIN: kill fast to build a chain. Every 8 kills raises your multiplier, up to x8.\n\nGRAZE: skim past enemy bullets for bonus points.\n\nSTING: kill enemies close to your ship for up to 5 extra crystals.', '', 'scoring'],
   ['THE GILDER', 'Watch for a gold arrow at the edge of the screen. A line of five Gilders is about to cross.\n\nEach one drops a gold capsule as it passes, so dodge as you chase. Shoot down all five before any escape for a GOLD RUN: a big bonus and a shower of crystals.', '', 'gilder'],
   ['THE BROODMOTHER', 'Every level ends with the Broodmother.\n\nFirst blast away her armour, then hit her core. Break her wings, mandibles and pods to silence their attacks.\n\nGet through a phase without being hit for a FLAWLESS bonus.', '', 'boss'],
@@ -1162,7 +1177,7 @@ class Game extends Phaser.Scene {
     this.beatPulse = 0; this.lvlSel = 1; this.spawnQ = [];
     if (DEV) { window.__scene = this; window.__mus = Mus; window.__snd = Snd; }
 
-    this.buildHUD(); this.buildTitle(); this.buildOverlays();
+    this.buildHUD(); this.buildTitle(); this.buildOverlays(); this.applyHanded();
     this.thrust.stop(); this.player.setVisible(false);              // the title shows the ship on its card instead
     this.hudC.setVisible(false);
 
@@ -1452,6 +1467,14 @@ class Game extends Phaser.Scene {
     }
   }
   // ---- menus and panels ----
+  // left-handed mode swaps the bottom corners: nova bomb on the left, lives and weapon readout on the right
+  applyHanded() {
+    const h = this.hud, L = SETTINGS.leftHanded, bx = L ? 62 : W - 62;
+    h.bombBtn.setX(bx); h.bombs.setX(L ? 96 : W - 28);
+    h.lives.forEach((im, i) => im.setX(L ? W - 30 - i * 28 : 30 + i * 28));
+    h.weapon.setX(L ? W - 18 : 18).setOrigin(L ? 1 : 0, 0);
+    const b = this.buttons.find(o => o.r === 46); if (b) b.x = bx;
+  }
   // a tappable framed button; `when` says when it can be pressed, `owner` is the screen it belongs to
   addButton(c, x, y, w, h, label, css, col, fn, when, size = 22) {
     const rect = this.add.rectangle(x, y, w, h, 0x120d33, 0.95).setStrokeStyle(2.5, col), text = this.add.text(x, y, label, st(size, css)).setOrigin(0.5);
@@ -1632,12 +1655,13 @@ class Game extends Phaser.Scene {
       const show = () => b.text.setText(get() ? 'ON' : 'OFF').setColor(get() ? '#a8ffe0' : '#8a83b8');
       show();
     };
-    toggle(250, 'SOUND', () => !Snd.muted, v => { Snd.setMuted(!v); this.hud.mute.setText(Snd.muted ? '×' : '♪'); });
-    vol(350, 'MUSIC', 'music');
-    vol(440, 'SOUND FX', 'fx');
-    toggle(540, 'VIBRATION', () => SETTINGS.vibrate, v => { SETTINGS.vibrate = v; saveSettings(); }, 'In the iPhone and Android app');
-    toggle(640, 'TUTORIAL HINTS', () => !Save.get('hintsSeen', 0), v => Save.set('hintsSeen', v ? 0 : 1), 'Show the hints again next game');
-    c.add(this.add.text(W / 2, H - 170, 'Hive Overdrive  v' + VERSION, st(14, '#8a83b8')).setOrigin(0.5));
+    toggle(230, 'SOUND', () => !Snd.muted, v => { Snd.setMuted(!v); this.hud.mute.setText(Snd.muted ? '×' : '♪'); });
+    vol(320, 'MUSIC', 'music');
+    vol(400, 'SOUND FX', 'fx');
+    toggle(480, 'VIBRATION', () => SETTINGS.vibrate, v => { SETTINGS.vibrate = v; saveSettings(); }, 'In the iPhone and Android app');
+    toggle(660, 'LEFT-HANDED', () => SETTINGS.leftHanded, v => { SETTINGS.leftHanded = v; saveSettings(); this.applyHanded(); }, 'Nova bomb on the left, lives on the right');
+    toggle(570, 'TUTORIAL HINTS', () => !Save.get('hintsSeen', 0), v => Save.set('hintsSeen', v ? 0 : 1), 'Show the hints again next game');
+    c.add(this.add.text(W / 2, H - 156, 'Hive Overdrive  v' + VERSION, st(14, '#8a83b8')).setOrigin(0.5));
   }
   // nine short pages: swipe or tap PREV / NEXT (arrow keys on a computer)
   buildHowTo(c) {
@@ -1744,7 +1768,7 @@ class Game extends Phaser.Scene {
   // after the level 12 boss: the story ends, the Nightwasp is revealed (first time), then thanks and a choice
   showEnding() {
     this.state = 'ending'; Mus.stop(); this.player.setVisible(false); this.thrust.stop(); this.hudC.setVisible(false); this.stingRing.clear(); this.progBar.clear(); this.bossBar.clear(); this.core.setVisible(false); this.bubble.setVisible(false);
-    this.pShots.clear(); this.eShots.clear(); this.pickups.each(q => { if (q.kind === 'gem') this.credits++; this.pickups.kill(q); }); this.resetBeam(); (this.orbits || []).forEach(o => o.setVisible(false));
+    this.pShots.clear(); this.eShots.clear(); this.pickups.each(q => { if (q.kind === 'gem') { this.credits++; this.addScore(CRYSTAL_POINTS); } this.pickups.kill(q); }); this.resetBeam(); (this.orbits || []).forEach(o => o.setVisible(false));
     this.endRank = 0; this.checkHighScore(true).then(r => { this.endRank = r; });
     this.openPanel('ending');
   }
@@ -1986,7 +2010,7 @@ class Game extends Phaser.Scene {
 
   openShop() {
     if (this.state !== 'play' || this.dead) return;
-    this.pickups.each(p => { if (p.kind === 'gem') this.credits++; this.pickups.kill(p); });
+    this.pickups.each(p => { if (p.kind === 'gem') { this.credits++; this.addScore(CRYSTAL_POINTS); } this.pickups.kill(p); });
     this.eShots.clear(); this.pShots.clear();
     this.state = 'shop'; this.drag = null; this.buildShop(); this.saveRun();
     Mus.start(hangarSong(this.level));
@@ -1994,12 +2018,11 @@ class Game extends Phaser.Scene {
   shopItems() {
     const u = this.up;
     return [
-      { name: 'OVERCLOCK', desc: 'Main gun fires faster', lvl: u.rate, max: 4, cost: [60, 120, 200, 320][u.rate], buy: () => u.rate++ },
-      { name: this.ship.sub, desc: this.ship.subDesc, lvl: u.missile, max: 3, cost: [90, 180, 300][u.missile], buy: () => u.missile++ },
-      { name: 'CRYSTAL MAGNET', desc: 'Pull crystals in from farther away', lvl: u.magnet, max: 3, cost: [40, 90, 160][u.magnet], buy: () => u.magnet++ },
-      { name: 'SHIELD CELL', desc: 'Absorbs one hit. Hold up to 3', lvl: this.shield, max: 3, cost: 70, buy: () => this.shield++ },
-      { name: 'NOVA BOMB', desc: 'Clears the screen. Hold up to 5', lvl: this.bombs, max: 5, cost: 60, buy: () => this.bombs++ },
-      { name: 'SPARE HULL', desc: 'One extra life. Hold up to 5', lvl: this.lives, max: 5, cost: 250, buy: () => this.lives++ },
+      { name: 'OVERCLOCK', desc: 'Main gun fires faster', lvl: u.rate, max: 4, cost: [180, 360, 600, 960][u.rate], buy: () => u.rate++ },
+      { name: this.ship.sub, desc: this.ship.subDesc, lvl: u.missile, max: 3, cost: [270, 540, 900][u.missile], buy: () => u.missile++ },
+      { name: 'CRYSTAL MAGNET', desc: 'Pull crystals in from farther away', lvl: u.magnet, max: 3, cost: [120, 270, 480][u.magnet], buy: () => u.magnet++ },
+      { name: 'NOVA BOMB', desc: 'Clears the screen. Hold up to 5', lvl: this.bombs, max: 5, cost: 180, buy: () => this.bombs++ },
+      { name: 'SPARE HULL', desc: 'One extra life. Hold up to 5', lvl: this.lives, max: 5, cost: 750, buy: () => this.lives++ },
     ];
   }
   buildShop() {
@@ -2089,8 +2112,9 @@ class Game extends Phaser.Scene {
     if (this.weapon === 'pollen') return this.firePollen();
     const sets = SPREAD_SETS[L - 1];
     for (const a of sets) {
-      const b = this.focus ? this.shot(x + a * 40, y, a * 0.12, 1000, 'bolt', 1, false)   // spread focus: the fan folds into a tight cone
-                           : this.shot(x + a * 60, y, a, 920, 'bolt', 1, false);
+      const d = POWER_F.spread[L - 1];
+      const b = this.focus ? this.shot(x + a * 40, y, a * 0.12, 1000, 'bolt', d, false)   // spread focus: the fan folds into a tight cone
+                           : this.shot(x + a * 60, y, a, 920, 'bolt', d, false);
       if (b && L >= 8) b.pierceLeft = 1;                                                      // level 8: bolts go through one enemy
     }
     Snd.play('shoot');
@@ -2101,10 +2125,10 @@ class Game extends Phaser.Scene {
   // Focus fires fewer, bigger orbs that hit harder and burst wider, for tanks and boss parts.
   firePollen() {
     const p = this.player, L = this.power;
-    const f = this.focus, b = this.shot(p.x, p.y - 26, 0, f ? 900 : 520, 'pollen', (1 + L) * (f ? 1.3 : 1), false);
+    const f = this.focus, b = this.shot(p.x, p.y - 26, 0, f ? 900 : 520, 'pollen', (1 + L) * (f ? 1.3 : 1) * POWER_F.pollen[L - 1], false);
     if (b) {
       const sc = POLLEN_SCALE[L - 1];                                  // the orb grows with each power level
-      b.setScale(f ? sc * 1.4 : sc); b.hw = b.hh = 18 * b.scaleX; b.shards = POLLEN_SHARDS[L - 1]; b.burstPierce = L >= 8 ? 1 : 0;
+      b.setScale(f ? sc * 1.4 : sc); b.hw = b.hh = 18 * b.scaleX; b.shards = POLLEN_SHARDS[L - 1]; b.burstPierce = L >= 8 ? 1 : 0; b.pf = POWER_F.pollen[L - 1];
       b.big = f; if (f) { b.swellTo = sc * 1.55; b.shards = Math.max(4, Math.round(b.shards * 0.8)); }   // focus: faster, bigger and swelling, 1.3x damage, forward-fan burst with fewer bullets
     }
     Snd.play('pollenFire');
@@ -2116,7 +2140,7 @@ class Game extends Phaser.Scene {
     for (let i = 0; i < n; i++) {
       // normal: a full ring; focus: a forward fan, so the burst carries on up into the formation
       const a = b.big ? (i / (n - 1) - 0.5) * Math.PI * 0.75 : off + i * Math.PI * 2 / n;
-      const s = this.shot(b.x, b.y, a, 760, 'bolt', 1, false);
+      const s = this.shot(b.x, b.y, a, 760, 'bolt', b.pf || 1, false);
       if (s && hitEnemy) s.hits = new Set([hitEnemy]);              // the bullets can't hit the enemy the orb just struck
       if (s) s.pierceLeft = b.burstPierce;
     }
@@ -2170,7 +2194,7 @@ class Game extends Phaser.Scene {
     b.tick -= dt;
     if (b.tick <= 0) {
       b.tick = 0.05;
-      const dmg = [8, 13, 18, 23, 28, 32, 36, 40][L - 1] / 20 * (1 + 0.1 * this.up.rate) * (this.focus ? 1.5 : 1);
+      const dmg = [8, 13, 18, 23, 28, 32, 36, 40][L - 1] / 20 * POWER_F.laser[L - 1] * (1 + 0.1 * this.up.rate) * (this.focus ? 1.5 : 1);
       b.hits.length = 0;
       for (const e of this.enemies) {
         if (e.dead || e.y < -10 || e.y - e.ry > b.y0 || e.y + e.ry < end) continue;
@@ -2197,15 +2221,16 @@ class Game extends Phaser.Scene {
         });
       }
     }
-    // from level 2, homing tracers peel off the wings (in focus they fly straight up the beam instead)
+    // from level 2, tracers peel off the wings; they only home in once Homing Lasers are bought (in focus they fly straight up the beam)
     if (L >= 2) {
       b.tracer -= dt;
       if (b.tracer <= 0) {
         b.tracer = 0.3;
         const sides = L >= 7 ? [-1, 1, 0, -1.6, 1.6] : L >= 6 ? [-1, 1, -1.6, 1.6] : L >= 5 ? [-1, 1, 0] : L >= 4 ? [-1, 1] : [this.trSide = -(this.trSide || 1)];
         for (const s of sides) {
-          const t = this.shot(p.x + s * 18, p.y - 6, this.focus ? 0 : s * 0.6, this.focus ? 900 : 700, 'tracer', 1, false);
-          if (t) { t.hw = 3; t.hh = 8; t.home = !this.focus; }
+          const home = !this.focus && this.up.missile > 0;
+          const t = this.shot(p.x + s * 18, p.y - 6, home ? s * 0.6 : s * 0.12, this.focus ? 900 : 700, 'tracer', POWER_F.laser[L - 1], false);
+          if (t) { t.hw = 3; t.hh = 8; t.home = home; }
         }
       }
     }
@@ -2533,7 +2558,7 @@ class Game extends Phaser.Scene {
   collect(p) {
     this.pickups.kill(p);
     const x = p.x, y = p.y;
-    if (p.kind === 'gem') { this.credits++; Snd.play('gem'); this.hitFx.explode(2, x, y); return; }
+    if (p.kind === 'gem') { this.credits++; this.addScore(CRYSTAL_POINTS); Snd.play('gem'); this.hitFx.explode(2, x, y); return; }
     Snd.play('power'); this.shock(x, y, 0xffd166, 1);
     switch (p.kind) {
       case 'P': this.charge(x, y); break;
@@ -2546,7 +2571,7 @@ class Game extends Phaser.Scene {
         }
         break;
       }
-      case 'H': this.shield = Math.min(3, this.shield + 1); this.popup(x, y, 'SHIELD', '#8fb0ff'); break;
+      case 'H': if (this.shield) { this.addScore(500); this.popup(x, y, 'SHIELD +500', '#8fb0ff'); } else { this.shield = 1; this.popup(x, y, 'SHIELD', '#8fb0ff'); } break;   // one shield at a time, lasts one hit
       case 'B': this.bombs = Math.min(5, this.bombs + 1); this.popup(x, y, 'NOVA BOMB', '#ff5fd2'); break;
     }
   }
@@ -2584,8 +2609,8 @@ class Game extends Phaser.Scene {
   charge(x, y) {
     if (this.power >= this.capFor(this.weapon)) { this.addScore(1000); this.popup(x, y, 'MAX POWER +1000'); return; }
     this.pcharge++;
-    if (this.pcharge >= this.power) { this.power++; this.pcharge = 0; this.beamPulse = 0.3; this.popup(x, y, 'POWER UP  LV ' + this.power); }
-    else this.popup(x, y, `POWER ${this.pcharge}/${this.power}`, '#ffd166', 16);
+    if (this.pcharge >= CHARGES_FOR(this.power)) { this.power++; this.pcharge = 0; this.beamPulse = 0.3; this.popup(x, y, 'POWER UP  LV ' + this.power); }
+    else this.popup(x, y, `POWER ${this.pcharge}/${CHARGES_FOR(this.power)}`, '#ffd166', 16);
   }
   playerHit() {
     if (this.dead || this.invuln > 0) return;
@@ -2849,10 +2874,10 @@ class Game extends Phaser.Scene {
     h.hi.setText(Math.max(this.hi, this.score).toLocaleString());
     h.wave.setText(String(this.level));
     h.mult.setText(this.combo > 1 ? `x${m}   CHAIN ${this.combo}` : '').setColor(m > 1 ? '#ffd166' : '#8a83b8');
-    h.weapon.setText(`${WEAPON_INFO[this.weapon].hud}  LV ${this.power}${this.power < this.capFor(this.weapon) ? '  ' + '▰'.repeat(this.pcharge) + '▱'.repeat(this.power - this.pcharge) : ' MAX'}${this.up.missile ? '  + ' + this.ship.subHud : ''}${this.focus ? '   FOCUS' : ''}`);
+    h.weapon.setText(`${WEAPON_INFO[this.weapon].hud}  LV ${this.power}${this.power < this.capFor(this.weapon) ? '  ' + '▰'.repeat(this.pcharge) + '▱'.repeat(CHARGES_FOR(this.power) - this.pcharge) : ' MAX'}${this.up.missile ? '  + ' + this.ship.subHud : ''}${this.focus ? '   FOCUS' : ''}`);
     h.credits.setText(`◆ ${this.credits}`);
     h.lives.forEach((im, i) => im.setVisible(i < this.lives));
-    h.shield.setText(this.shield ? `SHIELD ×${this.shield}` : '');
+    h.shield.setText(this.shield ? 'SHIELD' : '');
     h.bombs.setText(String(this.bombs)); h.bombBtn.setAlpha(this.bombs ? 1 : 0.35);
     const ev = this.mus, sg = ev ? ev.song : Mus.song, pg = this.progBar; pg.clear();
     if (sg && !sg.hangar && this.state === 'play') {

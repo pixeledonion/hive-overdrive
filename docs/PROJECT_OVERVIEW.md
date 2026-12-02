@@ -153,6 +153,14 @@ Done so far:
 
 - **World leaderboard (top 100):** a LEADERBOARD button on the menu (above HOW TO PLAY) shows rank, initials, score, ship, level, difficulty and country. When a game ends (or after the ending), the game checks whether the score makes the top 100; if it does, the player picks 3 initials on arcade-style letter wheels (or types them) and posts it. Hosted on Netlify (a Netlify Function plus Netlify Blobs storage, both on the free plan). Protection: a signed one-use run ticket from the server when each game starts, sense checks on score against level and time played, rate limits per connection (stored only as a one-way hash), a rude-initials filter, and an admin delete (needs an `LB_ADMIN_KEY` environment variable set in Netlify). It can't be made cheat-proof because scores are worked out on the player's device. Initials and country are stored, so the privacy policy must mention them.
 
+- **Balance changes (2 Dec 2026):**
+  - Weapons keep their look at every level, but damage is scaled so level 8 hits as hard as level 5 used to (`POWER_F`), and each level needs 2 more P pickups (`CHARGES_FOR`: 3 to reach level 2 ... 9 to reach level 8; 42 in all, was 28).
+  - Shield only comes from H pickups in play, lasts one hit, and you can hold one (another H while shielded gives 500 points). SHIELD CELL is gone from the shop.
+  - Homing shots need the hangar purchase: the Dragonfly's beam tracers fly straight until Homing Lasers are bought (Seeker Pods and Orbit Drones were already shop-only).
+  - Shop prices are 3x: Overclock 180/360/600/960, ship ability 270/540/900, Crystal Magnet 120/270/480, Nova Bomb 180, Spare Hull 750.
+  - Each crystal picked up adds 15 points (`CRYSTAL_POINTS`).
+- **Left-handed mode** in Settings: nova bomb bottom-left, lives and weapon readout bottom-right.
+
 Still to do for 1.0: app packaging (Capacitor), haptics, Android back button, safe-area check on notched phones, icons, screenshots and store listings.
 
 ## Decisions and recommendations so far
