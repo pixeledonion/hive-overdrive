@@ -271,11 +271,11 @@ const LICENCE_TEXT = { phaser: "The MIT License (MIT)\n\nCopyright (c) 2024 Rich
 const Snd = {
   ctx: null, master: null, muted: SETTINGS.muted, last: {}, kit: {}, kitReady: Promise.resolve(), gemStep: 0, gemT: 0,
   init() {
-    if (this.ctx) { if (this.ctx.state !== 'running' && this.ctx.state !== 'closed' && !this.bg) this.ctx.resume(); return; }   // every tap wakes the audio (iPhones only allow this during a tap)
+    if (this.ctx) { if (this.ctx.state === 'suspended' && !Mus.paused && !this.bg) this.ctx.resume(); return; }
     try {
       const A = window.AudioContext || window.webkitAudioContext, c = this.ctx = new A();
       const comp = c.createDynamicsCompressor(); comp.threshold.value = -10; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.15;
-      this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.85; this.hold = c.createGain(); this.master.connect(this.hold); this.hold.connect(comp);   // hold: silences everything while the game is paused comp.connect(c.destination);
+      this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.85; this.master.connect(comp); comp.connect(c.destination);
       this.music = c.createGain(); this.music.gain.value = 0.75; this.music.connect(this.master);
       this.drums = c.createGain(); this.drums.connect(this.music);
       this.duck = c.createGain(); this.duck.connect(this.music);          // "sidechain" bus: bass, pads and leads pump with the kick
@@ -574,15 +574,6 @@ const Mus = {
     this.on = true;
   },
   stop() { this.gen++; this.on = false; this.q.length = 0; },
-  // Pausing keeps the audio running (an iPhone may refuse to restart stopped audio) but silences it and stops the music
-  // clock; resuming moves the music's timeline on by however long the pause lasted, so the game stays in time with it.
-  hold() { this.paused = true; const c = Snd.ctx; if (!c) return; this.heldAt = c.currentTime; Snd.hold.gain.setTargetAtTime(0, c.currentTime, 0.01); },
-  release() {
-    const c = Snd.ctx; this.paused = false; if (!c || this.heldAt == null) return;
-    const d = c.currentTime - this.heldAt; this.heldAt = null;
-    this.T0 += d; this.nextT += d; this.q.forEach(e => { e.t += d; });
-    Snd.hold.gain.cancelScheduledValues(c.currentTime); Snd.hold.gain.setTargetAtTime(1, c.currentTime + 0.02, 0.02);
-  },
   tick() {
     if (!this.on || !Snd.ctx || this.paused) return;
     const now = Snd.ctx.currentTime;
@@ -1279,7 +1270,7 @@ class Game extends Phaser.Scene {
     // all sound on every screen. The music runs on the audio clock, so it picks up exactly where it stopped.
     // Coming back: menus resume their music; a paused game stays paused until the player taps.
     const bgOff = () => { Snd.bg = true; if (this.state === 'play' && !this.paused) this.togglePause(); if (Snd.ctx && Snd.ctx.state === 'running') Snd.ctx.suspend(); };
-    const bgOn = () => { if (document.hidden) return; Snd.bg = false; Snd.init(); };   // a paused game stays silent (Mus.hold) until RESUME
+    const bgOn = () => { if (document.hidden) return; Snd.bg = false; if (Snd.ctx && !this.paused && !Mus.paused) Snd.ctx.resume(); };
     this.game.events.on('hidden', bgOff); this.game.events.on('visible', bgOn);
     document.addEventListener('visibilitychange', () => (document.hidden ? bgOff() : bgOn()));
     this.input.on('wheel', (p, o, dx, dy) => { const sc = this.panel && this.panel.scroll; if (sc) { sc.held = true; sc.y = Phaser.Math.Clamp(sc.y - dy * 0.5, sc.min, 0); sc.roll.y = sc.y; } });
@@ -1930,7 +1921,7 @@ class Game extends Phaser.Scene {
   }
   quitToMenu() {
     this.quitArm = 0; this.quitBtn.text.setText('QUIT TO MENU');
-    if (this.paused) { this.paused = false; this.pauseUI.setVisible(false); Mus.release(); Snd.init(); }
+    if (this.paused) { this.paused = false; this.pauseUI.setVisible(false); Mus.paused = false; if (Snd.ctx && !Snd.bg) Snd.ctx.resume(); }
     this.goTitle();
   }
   titleMusic() {
@@ -1996,7 +1987,7 @@ class Game extends Phaser.Scene {
   togglePause() {
     if (this.state !== 'play' || this.dead) return;
     this.paused = !this.paused; this.pauseUI.setVisible(this.paused);
-    if (this.paused) Mus.hold(); else { Mus.release(); Snd.init(); }
+    Mus.paused = this.paused; if (Snd.ctx) { if (this.paused) Snd.ctx.suspend(); else if (!Snd.bg) Snd.ctx.resume(); }
     this.drag = null;
   }
   toggleMute() { Snd.setMuted(!Snd.muted); this.hud.mute.setText(Snd.muted ? '×' : '♪'); }
