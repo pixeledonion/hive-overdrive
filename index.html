@@ -79,9 +79,9 @@ const ENEMY = {
 const NORMAL_HP = { drone: 3, sniper: 4, splitter: 6, tank: 14, gilder: 4 };
 // Gilder runs: a line of gold runners swoops across below the swarm, each dropping a gold capsule; shoot the whole line before it escapes for a bonus
 // level 1 is a gentler warm-up (both difficulties): slower enemy fire and dives, smaller red kamikaze packs, a weaker first boss,
-// only 2 waves before the boss, and a calm start (no shots, dives or kamikazes for the first 10 seconds).
-// Snipers join from wave 3 and the gold Gilders from level 2, so level 1 is just drones and kamikazes.
-const LEVEL1_EASE = { fire: 0.75, dive: 1.35, kamiPacks: 1, kamiSize: 1, boss: 0.8, waves: 2, calm: 10 };
+// 4 waves before the boss, and a calm start (no shots, dives or kamikazes for the first 10 seconds).
+// Waves 1-2 are drones only; snipers and tanks join in wave 3, splitters in wave 4; the gold Gilders wait for level 2.
+const LEVEL1_EASE = { fire: 0.75, dive: 1.35, kamiPacks: 1, kamiSize: 1, boss: 0.8, waves: 4, calm: 10 };
 const GILDER = { from: 2, count: 5, cross: 2.3, gap: 0.24, swoop: 46, shotSpeed: 210, bonus: 1000, bonusGems: 10, warn: 1.0 };
 const PU = {
   P: { rgb: '255,209,102', hex: '#ffd166' }, S: { rgb: '255,138,61', hex: '#ff8a3d' },
@@ -2044,7 +2044,7 @@ class Game extends Phaser.Scene {
       let k = 'drone';
       if (r === 0 && n >= 3) k = 'sniper';
       if (r === 1 && n >= 3) k = 'tank';
-      if (r === 2 && n >= 5) k = 'splitter';
+      if (r === 2 && (n >= 5 || (this.level === 1 && n === 4))) k = 'splitter';   // level 1's last wave previews the splitters
       if (r === 3 && n >= 6) k = 'sniper';
       const side = r % 2 ? -1 : 1, pat = (r + n) % 2;
       const cols = k === 'tank' ? [1, 3, 4, 6] : [0, 1, 2, 3, 4, 5, 6, 7];
@@ -2077,7 +2077,7 @@ class Game extends Phaser.Scene {
     const song = Mus.song;
     if (!song || song.isBoss) return;
     if (Mus.beat() / 4 > NORMAL_PLAN.length - 6) { Mus.jumpNext = true; return; }   // near the end: go straight to the boss
-    if (this.level === 1 && this.wave >= LEVEL1_EASE.waves) { Mus.jumpNext = true; return; }   // level 1 is short: the boss after 2 waves
+    if (this.level === 1 && this.wave >= LEVEL1_EASE.waves) { Mus.jumpNext = true; return; }   // level 1: the boss after 4 waves
     this.wave++; this.startWave();
   }
   // Runs when each 16th note is heard: beat pulse, and the boss when the boss track starts
