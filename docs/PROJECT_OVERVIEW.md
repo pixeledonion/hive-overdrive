@@ -163,6 +163,8 @@ Done so far:
 
 - **Bumble's ability is now Honey Trackers** (Orbit Drones removed): slow, wobbling mint-and-honey blobs launch from the sides, curve onto the nearest enemy and pop in a sticky splash that does a little damage nearby and slows every enemy it touches for 2.5 seconds (half speed, including their firing; the boss and its parts three-quarter speed). Level 1: one every 1.5 s; level 2: one every 1.1 s; level 3: two at a time. The Nightwasp's Full Arsenal uses them too.
 
+- **Focus boosts homing:** while in focus, the ship's homing ability (Seeker Pods, Homing Lasers, Honey Trackers) fires 50% faster (`FOCUS_ABILITY_BOOST`). Chosen over "homing only in focus", which would switch homing off while dodging, when it helps most.
+
 Still to do for 1.0: app packaging (Capacitor), haptics, Android back button, safe-area check on notched phones, icons, screenshots and store listings.
 
 ## Decisions and recommendations so far

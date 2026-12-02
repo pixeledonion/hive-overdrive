@@ -101,6 +101,7 @@ const SPREAD_SETS = [[0], [-0.05, 0.05], [-0.14, 0, 0.14], [-0.22, -0.07, 0.07, 
 const BEAM_W = [6, 9, 12, 16, 22, 26, 30, 34];
 // Power balance: each level keeps its look (bullet count, beam width, orb size) but damage is scaled so level 8 hits as
 // hard as level 5 used to, with the levels in between spread evenly. POWER_F[weapon][level - 1] multiplies damage.
+const FOCUS_ABILITY_BOOST = 1.5;                                        // homing abilities fire this much faster in focus
 const CRYSTAL_POINTS = 15;                                               // each crystal picked up adds to your score
 const CHARGES_FOR = L => L + 2;                                          // P pickups needed to go from level L to L + 1
 const POWER_F = (() => {
@@ -241,7 +242,7 @@ const VERSION = '1.0.0';
 // [title, text, keyboard line (shown on computers only), art]
 const HOWTO = [
   ['FLY', 'Drag anywhere to fly. Your ship follows your finger with a gap, so your thumb never hides it.\n\nYour guns fire on their own.', 'arrows or WASD to fly. P pauses, M turns sound on and off.', 'fly'],
-  ['FOCUS', 'Hold your finger still for a moment to focus. Your wings open, you slow down for fine dodging, and your gun tightens into its strongest form.\n\nThe glowing dot is your true hitbox. Only that dot can be hit.', 'hold Shift.', 'focus'],
+  ['FOCUS', 'Hold your finger still for a moment to focus. Your wings open, you slow down for fine dodging, your gun tightens into its strongest form, and your homing ability fires faster.\n\nThe glowing dot is your true hitbox. Only that dot can be hit.', 'hold Shift.', 'focus'],
   ['WEAPONS AND POWER', 'Catch P to charge your weapon. Each level needs more charges, shown as pips by the weapon name.\n\nYour ship\'s own weapon climbs to level 8. Getting hit costs one level.\n\nMint is always yours. Every other colour is the Hive.', '', 'power'],
   ['CRYSTALS AND THE HANGAR', 'Every enemy drops mint crystals. Fly near them and they pull in.\n\nAfter each boss you land in the Hangar. Spend crystals on Overclock, your ship\'s special ability, Crystal Magnet, Nova Bombs and Spare Hulls. Each crystal also adds 15 points.', '', 'crystals'],
   ['PICKUPS', 'P: power charge.\nH: shield. Takes one hit for you, then it\'s gone.\nB: nova bomb. Wipes enemy bullets and hits everything on screen. Hold up to 5.\n\nTap the pink button to fire a nova bomb.', 'B fires a nova bomb.', 'pickups'],
@@ -2725,8 +2726,9 @@ class Game extends Phaser.Scene {
       if (this.fireT <= 0) { this.fireT = (this.weapon === 'pollen' ? (this.focus ? 0.30 : 0.34) : 0.11) * (1 - 0.1 * this.up.rate); this.fireMain(); }
       if (this.up.missile > 0) {
         const id = this.ship.id, all = id === 'nightwasp';                 // the secret ship runs all three abilities
-        if (id === 'bumble' || all) { this.honeyT = (this.honeyT || 0) - dt; if (this.honeyT <= 0) { this.honeyT = this.up.missile >= 2 ? 1.1 : 1.5; this.fireHoney(); } }
-        if (id !== 'bumble') { this.missT -= dt; if (this.missT <= 0) { this.missT = 1.0 - 0.2 * this.up.missile; if (id === 'dragonfly' || all) this.fireHomingLasers(); if (id === 'hornet' || all) this.fireMissiles(); } }
+        const adt = dt * (this.focus ? FOCUS_ABILITY_BOOST : 1);         // focus: the homing ability fires faster
+        if (id === 'bumble' || all) { this.honeyT = (this.honeyT || 0) - adt; if (this.honeyT <= 0) { this.honeyT = this.up.missile >= 2 ? 1.1 : 1.5; this.fireHoney(); } }
+        if (id !== 'bumble') { this.missT -= adt; if (this.missT <= 0) { this.missT = 1.0 - 0.2 * this.up.missile; if (id === 'dragonfly' || all) this.fireHomingLasers(); if (id === 'hornet' || all) this.fireMissiles(); } }
       }
     }
     this.updateBeam(dt);
