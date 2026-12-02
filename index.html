@@ -78,6 +78,8 @@ const ENEMY = {
 // enemy hits to kill on Normal (Easy uses the ENEMY values above)
 const NORMAL_HP = { drone: 3, sniper: 4, splitter: 6, tank: 14, gilder: 4 };
 // Gilder runs: a line of gold runners swoops across below the swarm, each dropping a gold capsule; shoot the whole line before it escapes for a bonus
+// level 1 is a gentler warm-up (both difficulties): slower enemy fire and dives, smaller red kamikaze packs, a weaker first boss
+const LEVEL1_EASE = { fire: 0.75, dive: 1.35, kamiPacks: 1, kamiSize: 1, boss: 0.8 };
 const GILDER = { from: 2, count: 5, cross: 2.3, gap: 0.24, swoop: 46, shotSpeed: 210, bonus: 1000, bonusGems: 10, warn: 1.0 };
 const PU = {
   P: { rgb: '255,209,102', hex: '#ffd166' }, S: { rgb: '255,138,61', hex: '#ff8a3d' },
@@ -2057,7 +2059,8 @@ class Game extends Phaser.Scene {
       }
     }
     // red kamikazes come in packs that grow with each wave
-    const packs = n === 1 ? 1 : 2 + Math.floor(n / 2), size = Math.min(7, 3 + Math.floor(n / 2)), gap = 2.4 - Math.min(1.1, n * 0.09);
+    const ease = this.level === 1 ? LEVEL1_EASE : { kamiPacks: 0, kamiSize: 0 };
+    const packs = n === 1 ? 1 : 2 + Math.floor(n / 2) - ease.kamiPacks, size = Math.min(7, 3 + Math.floor(n / 2)) - ease.kamiSize, gap = 2.4 - Math.min(1.1, n * 0.09);
     for (let k = 0; k < packs; k++) {
       const cx = rand(110, W - 110);
       for (let i = 0; i < size; i++) q.push({ at: at + 1.2 + k * gap + i * 0.12, kind: 'kamikaze', x: Phaser.Math.Clamp(cx + (i - (size - 1) / 2) * 42, 30, W - 30) });
@@ -2459,14 +2462,14 @@ class Game extends Phaser.Scene {
   }
   spawnBoss() {
     const e = this.add.image(W / 2, -140, 'boss').setDepth(11);
-    const hp = 260 + this.level * 110, armor = 300 + this.level * 120;
+    const bk = this.level === 1 ? LEVEL1_EASE.boss : 1, hp = Math.round((260 + this.level * 110) * bk), armor = Math.round((300 + this.level * 120) * bk);
     e.armorImg = this.add.image(e.x, e.y, 'bossArmor').setDepth(11.5);
     e.coreGlow = this.add.image(e.x, e.y, 'spark').setDepth(11.4).setBlendMode(Phaser.BlendModes.ADD).setTint(0xff4d6d).setScale(0).setAlpha(0);
     Object.assign(e, { armor, maxArmor: armor, extras: [e.armorImg, e.coreGlow] });
     Object.assign(e, { kind: 'boss', hp, maxHp: hp, rx: 92, ry: 46, t: 0, flash: -1, state: 'bossIn', phase: 1, a: 2, b: 3, c: 3, ang: 0, spin: 0 });
     this.enemies.push(e); this.boss = e;
     // wings, mandibles and pods can be shot off; each has its own attack
-    const k = 1 + (this.level - 1) * 0.35; e.parts = []; e.rage = 0;
+    const k = (1 + (this.level - 1) * 0.35) * bk; e.parts = []; e.rage = 0;
     [['bwing', -122, -2, true], ['bwing', 122, -2, false], ['bjaw', 0, 70], ['bpod', -64, 54], ['bpod', 64, 54]].forEach(([kind, ox, oy, flip]) => {
       const S = ENEMY[kind], q = this.add.image(e.x + ox, e.y + oy, kind).setDepth(12).setFlipX(!!flip);
       Object.assign(q, { kind, hp: S.hp * k, rx: kind === 'bwing' ? 36 : S.r, ry: kind === 'bwing' ? 26 : S.r * 0.8, t: 0, flash: -1, state: 'part', ox, oy, host: e, fireT: S.fire * (0.6 + Math.random() * 0.6) });
@@ -2825,13 +2828,13 @@ class Game extends Phaser.Scene {
     while (this.queue.length && this.queue[0].at <= this.waveTime) this.spawn(this.queue.shift());
     this.diveT -= dt;
     if (this.diveT <= 0) {
-      this.diveT = Math.max(0.8, 3.2 - this.wave * 0.22) * rand(0.7, 1.3);
+      this.diveT = Math.max(0.8, 3.2 - this.wave * 0.22) * rand(0.7, 1.3) * (this.level === 1 ? LEVEL1_EASE.dive : 1);
       const c = this.enemies.filter(e => !e.dead && e.state === 'form' && e.y > 0 && (e.kind === 'drone' || e.kind === 'splitter' || (e.kind === 'sniper' && this.wave >= 5)));
       if (c.length && !this.dead) this.startDive(Phaser.Utils.Array.GetRandom(c));
     }
 
     // ---- enemies
-    const wf = this.waveF, dtR = dt;
+    const wf = this.waveF * (this.level === 1 ? LEVEL1_EASE.fire : 1), dtR = dt;
     for (const e of this.enemies) {
       if (e.dead) continue;
       const dt = e.slowT > 0 ? dtR * (e.kind === 'boss' || e.host ? 0.75 : 0.5) : dtR;   // honey-slowed enemies move and fire slower

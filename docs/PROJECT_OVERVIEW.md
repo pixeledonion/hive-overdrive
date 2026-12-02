@@ -162,6 +162,7 @@ Done so far:
   - Homing shots need the hangar purchase: the Dragonfly's beam tracers fly straight until Homing Lasers are bought (Seeker Pods and Orbit Drones were already shop-only).
   - Shop prices are 3x: Overclock 180/360/600/960, ship ability 270/540/900, Crystal Magnet 120/270/480, Nova Bomb 180, Spare Hull 750.
   - Each crystal picked up adds 15 points (`CRYSTAL_POINTS`).
+- **Easier level 1 (2 Dec 2026, both difficulties, `LEVEL1_EASE`):** enemies fire 25% less often, dives come about 35% less often, the red kamikaze packs are one smaller and there is one pack fewer per wave (wave 2 goes from 12 kamikazes to 6), and the first Broodmother has 80% of her health, armour and part strength. Levels 2 and up are unchanged.
 - **Left-handed mode** in Settings: nova bomb bottom-left, lives and weapon readout bottom-right.
 
 - **Bumble's ability is now Honey Trackers** (Orbit Drones removed): slow, wobbling mint-and-honey blobs launch from the sides, curve onto the nearest enemy and pop in a sticky splash that does a little damage nearby and slows every enemy it touches for 2.5 seconds (half speed, including their firing; the boss and its parts three-quarter speed). Level 1: one every 1.5 s; level 2: one every 1.1 s; level 3: two at a time. The Nightwasp's Full Arsenal uses them too.
