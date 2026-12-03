@@ -21,6 +21,7 @@
   button.on { border-color: currentColor; }
   #tabs button { flex: 1; }
   #tabs .easy { color: var(--cyan); } #tabs .hard { color: var(--red); }
+  #tabs .lock { flex: 0 0 auto; color: var(--gold); border-color: var(--gold); }
   #msg { min-height: 22px; margin: 12px 0; color: var(--dim); }
   #msg.ok { color: var(--mint); } #msg.bad { color: var(--red); }
   table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 15px; }
@@ -35,7 +36,7 @@
 <body>
 <main>
   <h1>Leaderboard Admin</h1>
-  <p class="note">Hive Overdrive world leaderboard. Enter your admin key (LB_ADMIN_KEY) to remove scores. The key stays in this tab only.</p>
+  <p class="note">Hive Overdrive world leaderboard. Enter your admin key (LB_ADMIN_KEY) to remove scores. The key stays in this tab only, and the page locks itself after 10 minutes without use.</p>
   <form id="keyForm" class="row" autocomplete="off">
     <input id="key" type="password" placeholder="Admin key" autocomplete="off" autocapitalize="off" spellcheck="false">
     <button type="submit">Unlock</button>
@@ -44,6 +45,7 @@
   <div id="tabs" class="row" hidden>
     <button class="easy on" data-d="easy">EASY</button>
     <button class="hard" data-d="normal">HARD</button>
+    <button class="lock" id="lockBtn">Lock</button>
   </div>
   <div id="list" hidden></div>
 </main>
@@ -51,7 +53,21 @@
 const $ = id => document.getElementById(id);
 const say = (t, cls = '') => { $('msg').textContent = t; $('msg').className = cls; };
 let key = '', diff = 'easy';
-try { key = sessionStorage.getItem('lbAdminKey') || ''; } catch (e) {}
+const IDLE_MS = 10 * 60 * 1000;   // auto-lock after 10 minutes without a tap, key press or scroll
+const store = { get: k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) {} }, del: k => { try { sessionStorage.removeItem(k); } catch (e) {} } };
+key = store.get('lbAdminKey') || '';
+if (key && Date.now() - (+store.get('lbAdminActive') || 0) > IDLE_MS) { key = ''; store.del('lbAdminKey'); }   // idle too long (even across a reload)
+// forget the key and go back to the key box
+function lock(reason) {
+  key = ''; store.del('lbAdminKey'); store.del('lbAdminActive');
+  $('key').value = ''; $('keyForm').hidden = false; $('tabs').hidden = true; $('list').hidden = true; $('list').innerHTML = '';
+  say(reason, reason.startsWith('Locked after') ? 'bad' : 'ok');
+}
+const touch = () => { if (key) store.set('lbAdminActive', String(Date.now())); };
+const checkIdle = () => { if (key && Date.now() - (+store.get('lbAdminActive') || 0) > IDLE_MS) lock('Locked after 10 minutes without use. Enter your key to unlock again.'); };
+['pointerdown', 'keydown', 'scroll'].forEach(ev => addEventListener(ev, () => { checkIdle(); touch(); }, { passive: true, capture: true }));
+setInterval(checkIdle, 15000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkIdle(); });   // timers sleep in the background: check on return
 
 async function api(method, path) {
   const opt = { method, cache: 'no-store', headers: {} };
@@ -65,10 +81,10 @@ async function unlock(k) {
   key = k.trim(); say('Checking key...');
   const r = await api('DELETE', '/api/scores?id=key-check-only').catch(() => ({ status: 0 }));
   if (r.status === 200) {
-    try { sessionStorage.setItem('lbAdminKey', key); } catch (e) {}
+    store.set('lbAdminKey', key); touch();
     $('keyForm').hidden = true; $('tabs').hidden = false; say('Unlocked.', 'ok'); load();
   } else {
-    key = ''; try { sessionStorage.removeItem('lbAdminKey'); } catch (e) {}
+    key = ''; store.del('lbAdminKey');
     say(r.status === 403 ? 'That key was not accepted.' : "Couldn't reach the server. Check your connection.", 'bad');
   }
 }
@@ -87,7 +103,8 @@ async function load() {
 $('keyForm').addEventListener('submit', ev => { ev.preventDefault(); if ($('key').value.trim()) unlock($('key').value); });
 $('tabs').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return;
-  diff = b.dataset.d; [...$('tabs').children].forEach(x => x.classList.toggle('on', x === b)); load();
+  if (b.id === 'lockBtn') { lock('Locked. Your key has been forgotten on this page.'); return; }
+  diff = b.dataset.d; [...$('tabs').querySelectorAll('[data-d]')].forEach(x => x.classList.toggle('on', x === b)); load();
 });
 $('list').addEventListener('click', async ev => {
   const b = ev.target.closest('button.del'); if (!b) return;
