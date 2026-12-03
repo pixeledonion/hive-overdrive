@@ -113,6 +113,11 @@ const TEST_BUMBLE_HONEY = 0;
 const SEEKER_DAMAGE = 1.8;
 // swarm enemies fire this much more often per level (on top of the per-wave rise): level 12 fires 44% more often than level 1
 const LEVEL_FIRE_UP = 0.04;
+// swarm enemies get this much more health per level (on top of the per-wave rise): level 12 swarms take 88% more hits than level 1
+const LEVEL_HP_UP = 0.08;
+// armoured swarm: the chance that a drone, sniper, tank or splitter arrives wearing a hex shield, by level (levels past 12 use the last)
+// and the shield's strength as a share of the enemy's own health
+const SWARM_ARMOUR = { chance: [0, 0, 0, 0.08, 0.14, 0.2, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55], share: 0.6, kinds: ['drone', 'sniper', 'tank', 'splitter'] };
 // TEMPORARY play test: pause menu buttons to call the mini boss or the main boss now, or jump to the next level (0 = off). Must be 0 before deploying.
 const TEST_BOSSES = 1;
 // developer mode: add ?dev=1 to the address for the level-skip key/button, the secret ship and the debug hooks (off for players)
@@ -270,6 +275,7 @@ const HOWTO = [
   ['PICKUPS', 'P: power charge.\nH: shield. Takes one hit for you, then it\'s gone.\nB: nova bomb. Wipes enemy bullets and hits everything on screen. Hold up to 5.\n\nTap the pink button to fire a nova bomb.', 'B fires a nova bomb.', 'pickups'],
   ['SCORING', 'CHAIN: kill fast to build a chain. Every 8 kills raises your multiplier, up to x8.\n\nGRAZE: skim past enemy bullets for bonus points.\n\nSTING: kill enemies close to your ship for up to 5 extra crystals.', '', 'scoring'],
   ['THE GILDER', 'Watch for a gold arrow at the edge of the screen. A line of five Gilders is about to cross.\n\nEach one drops a gold capsule as it passes, so dodge as you chase. Shoot down all five before any escape for a GOLD RUN: a big bonus and a shower of crystals.', '', 'gilder'],
+  ['ARMOURED SWARM', 'From level 4 some enemies arrive inside a pale hex shield, and from level 7 many more do.\n\nThe shield soaks up your shots, turns red as it weakens, then shatters for bonus points and a crystal. Only then can you hurt the enemy inside.\n\nThe swarm also gets tougher with every level.', '', 'shield'],
   ['BOSSES', 'Halfway through each level a mini boss attacks. Beat it for a reward cache.\n\nEvery level ends with a main boss: six Hive creatures, then their Elite forms from level 7.\n\nBlast away the armour, then hit the core. Shoot off legs, wings, jaws and tendrils to silence their attacks.\n\nGet through a phase without being hit for a FLAWLESS bonus.', '', 'boss'],
   ['DIFFICULTY', 'EASY: enemies break in fewer hits. The best way to learn the Hive.\n\nHARD: tougher swarms that take more hits.\n\nEither way you start with 3 hulls. Lose them all and it\'s HULL LOST.', '', 'diff'],
 ];
@@ -1326,6 +1332,12 @@ function makeTextures(s) {
     poly(c, [[9, 2], [16, 9], [9, 20], [2, 9]], g, '#3ccf9c', 1.5, 10);
     c.restore();
   });
+  T('eShield', 64, 64, c => {                                        // armoured swarm: a pale hex shield like the bosses' armour
+    const hex = r => { const h = []; for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; h.push([32 + Math.cos(a) * r, 32 + Math.sin(a) * r]); } return h; };
+    poly(c, hex(28), 'rgba(110,125,190,0.18)', '#c8d4ff', 3, 12);
+    for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; poly(c, [[32 + Math.cos(a) * 28, 32 + Math.sin(a) * 28], [32 + Math.cos(a) * 21, 32 + Math.sin(a) * 21]], null, 'rgba(200,212,255,0.7)', 1.5, 4); }
+    poly(c, hex(21), null, 'rgba(200,212,255,0.45)', 1.2, 6);
+  });
   T('gemGold', 40, 46, c => {                                        // gold crystal (1,000 points): drops instead of pickups you can't use
     glow(c, 20, 22, 20, '255,209,102', 0.7);
     c.save(); c.translate(6, 6);
@@ -2216,6 +2228,7 @@ class Game extends Phaser.Scene {
       scoring: () => { tx('x3   CHAIN 21', 270, 280, 30, '#ffd166'); tx('STING x5', 270, 340, 24, '#ffd166'); tx('+10 GRAZE', 270, 392, 18, '#8a83b8'); },
       gilder: () => { im('gwarn', 50, 330, 1.5); [150, 235, 320, 405].forEach((x, i) => im('gilder', x, 330 + Math.sin(i) * 14, 1.3, Math.PI / 2)); tx('GOLD RUN +1,000', 270, 405, 22, '#ffc21a'); },
       boss: () => { im('boss', 270, 330, 1.1); },
+      shield: () => { [['drone', 170, 1], ['sniper', 270, 0.75], ['tank', 370, 0.4]].forEach(([k, x, f]) => { im(k, x, 330, 1.5); const sh = this.add.image(x, 330, 'eShield').setScale((ENEMY[k].r * 2 + 16) / 56 * 1.5); art.add(sh); sh.setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.45 + 0.55 * f).setTint(f < 0.5 ? 0xffb0b0 : 0xffffff); }); },
       diff: () => { [['EASY', 0x5ff2ff, '#5ff2ff', 280], ['HARD', 0xff4d6d, '#ff4d6d', 380]].forEach(([t, col, css, y]) => { art.add(this.add.rectangle(270, y, 300, 70, 0x120d33, 1).setStrokeStyle(3, col)); tx(t, 270, y, 30, css); }); },
     };
     let i = 0;
@@ -2932,7 +2945,14 @@ class Game extends Phaser.Scene {
     }
     const s = ENEMY[q.kind], hpScale = 1 + (this.wave - 1) * 0.1, baseHp = this.diff === 'normal' && NORMAL_HP[q.kind] ? NORMAL_HP[q.kind] : s.hp;
     const e = this.add.image(-100, -100, q.kind).setDepth(10);
-    Object.assign(e, { kind: q.kind, hp: baseHp * hpScale * this.ease().hp, rx: s.r, ry: s.r, t: 0, flash: -1, fireT: s.fire * (0.5 + Math.random()), seed: Math.random() * 6 });
+    const lvF = q.kind === 'gilder' || q.kind === 'mini' ? 1 : 1 + (this.level - 1) * LEVEL_HP_UP;   // swarms toughen each level (not the gold runners)
+    Object.assign(e, { kind: q.kind, hp: baseHp * hpScale * lvF * this.ease().hp, rx: s.r, ry: s.r, t: 0, flash: -1, fireT: s.fire * (0.5 + Math.random()), seed: Math.random() * 6 });
+    const ach = SWARM_ARMOUR.chance[Math.min(this.level, SWARM_ARMOUR.chance.length) - 1] || 0;
+    if (SWARM_ARMOUR.kinds.includes(q.kind) && Math.random() < ach) {                     // armoured swarm: a hex shield takes hits first
+      e.shield = e.maxShield = Math.max(2, e.hp * SWARM_ARMOUR.share);
+      e.shieldImg = this.add.image(-100, -100, 'eShield').setDepth(10.5).setScale((s.r * 2 + 16) / 56).setBlendMode(Phaser.BlendModes.ADD);
+      e.extras = [e.shieldImg];
+    }
     if (q.col !== undefined) {
       e.col = q.col; e.row = q.row; e.state = 'enter';
       e.path = this.makeEntry(q.side, q.pat, this.slot(q.col, q.row)); e.plen = e.path.getLength(); e.pt = 0; e.speed = 380;
@@ -3068,14 +3088,27 @@ class Game extends Phaser.Scene {
       Snd.play('power');
     }
   }
+  plateTex() {                                                     // a small hex armour plate (shards for boss armour and swarm shields)
+    if (this.textures.exists('bossPlate')) return;
+    const cv = document.createElement('canvas'); cv.width = cv.height = 30; const c = cv.getContext('2d');
+    c.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i + Math.PI / 6; c.lineTo(15 + Math.cos(a) * 11, 15 + Math.sin(a) * 11); } c.closePath();
+    c.fillStyle = 'rgba(70,80,120,0.9)'; c.fill(); c.shadowColor = '#c8d4ff'; c.shadowBlur = 5; c.strokeStyle = '#c8d4ff'; c.lineWidth = 2; c.stroke();
+    this.textures.addCanvas('bossPlate', cv);
+  }
+  // an armoured swarm enemy's shield shatters into tumbling hex shards
+  shieldBreak(e) {
+    this.plateTex(); e.shield = 0; e.shieldImg.setVisible(false);
+    this.shock(e.x, e.y, 0xc8d4ff, 0.7); this.hitFx.explode(6, e.x, e.y);
+    for (let i = 0; i < 4; i++) {
+      const a = i / 4 * Math.PI * 2 + rand(-0.4, 0.4), pl = this.add.image(e.x, e.y, 'bossPlate').setDepth(10.6).setScale(rand(0.4, 0.6));
+      this.tweens.add({ targets: pl, x: e.x + Math.cos(a) * rand(30, 60), y: e.y + Math.sin(a) * rand(30, 60) + 30, angle: rand(-400, 400), alpha: 0, duration: rand(450, 700), onComplete: () => pl.destroy() });
+    }
+    this.addScore(Math.round(ENEMY[e.kind].score * 0.5)); this.drop(e.x, e.y, 'gem');
+    if (Snd.ctx) Snd.hit('clave', Snd.ctx.currentTime, 0.22, Snd.fx, 1.2);
+  }
   // a few armour plates break off and tumble away
   plateBurst(e) {
-    if (!this.textures.exists('bossPlate')) {
-      const cv = document.createElement('canvas'); cv.width = cv.height = 30; const c = cv.getContext('2d');
-      c.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i + Math.PI / 6; c.lineTo(15 + Math.cos(a) * 11, 15 + Math.sin(a) * 11); } c.closePath();
-      c.fillStyle = 'rgba(70,80,120,0.9)'; c.fill(); c.shadowColor = '#c8d4ff'; c.shadowBlur = 5; c.strokeStyle = '#c8d4ff'; c.lineWidth = 2; c.stroke();
-      this.textures.addCanvas('bossPlate', cv);
-    }
+    this.plateTex();
     const T = e.T, n = e.mini ? 3 : 4;
     for (let i = 0; i < n; i++) {
       const x = e.x + rand(-0.5, 0.5) * T.halfW, y = e.y + rand(-0.4, 0.3) * T.top, s = x < e.x ? -1 : 1;
@@ -3110,6 +3143,13 @@ class Game extends Phaser.Scene {
     if (e.dead) return;
     if (this.diff === 'easy') d *= EASY_DAMAGE;
     if (e.kind === 'boss' || e.host) e.jolt = 0.12;                  // bosses and their parts shake when hit
+    if (e.shield > 0) {                                              // armoured swarm: the shield soaks up hits until it shatters
+      e.shield -= d; const f = Math.max(0, e.shield / e.maxShield);
+      e.shieldImg.setAlpha(0.45 + 0.55 * f).setTint(f < 0.4 ? 0xffb0b0 : 0xffffff);
+      this.hitFx.explode(1, x, y); if (Snd.ctx && Snd.gap('eshield', 0.06)) Snd.hit('clave', Snd.ctx.currentTime, 0.08, Snd.fx, 1.9);
+      if (e.shield <= 0) this.shieldBreak(e);
+      return;
+    }
     if (e.kind === 'boss' && e.armor > 0) {                          // shots chip the armour first; the core is untouchable
       e.armor -= d;
       const af = Math.max(0, e.armor / e.maxArmor);                 // full armour, then cracking below half, then gone
@@ -3470,6 +3510,7 @@ class Game extends Phaser.Scene {
         }
         default: this.bossFire = true; this.updateBoss(e, dt); this.bossFire = false;
       }
+      if (e.shieldImg && e.shield > 0) e.shieldImg.setPosition(e.x, e.y).setRotation(e.t * 0.6);
       // body contact with player
       if (!this.dead && !e.dead && Math.abs(e.x - p.x) < e.rx * 0.8 + 10 && Math.abs(e.y - p.y) < e.ry * 0.8 + 12) {
         const wasInv = this.invuln > 0; this.playerHit();
