@@ -109,8 +109,9 @@ const FRIENDLY_MINT = true;
 const SECRET_UNLOCKED_FOR_TESTING = false;
 // TEMPORARY play test: the Bumble starts with Honey Trackers at this upgrade level (0 = off). Must be 0 before deploying.
 const TEST_BUMBLE_HONEY = 0;
-// damage of one Seeker Pod homing missile (was 3; lowered 40% on 3 Dec 2026 after play-testing)
-const SEEKER_DAMAGE = 1.8;
+// every ship's homing ability does this share of its old damage (lowered 40% on 3 Dec 2026 after play-testing):
+// Seeker Pod missiles 3 -> 1.8, Homing Lasers 1.5 -> 0.9, Honey Trackers 3 -> 1.8 (splash 1 -> 0.6)
+const HOMING_F = 0.6;
 // swarm enemies fire this much more often per level (on top of the per-wave rise): level 12 fires 44% more often than level 1
 const LEVEL_FIRE_UP = 0.04;
 // swarm enemies get this much more health per level (on top of the per-wave rise): level 12 swarms take 88% more hits than level 1
@@ -2890,7 +2891,7 @@ class Game extends Phaser.Scene {
   fireHomingLasers() {
     const p = this.player, n = this.up.missile + 1;
     for (let i = 0; i < n; i++) {
-      const s = i - (n - 1) / 2, b = this.shot(p.x + s * 14, p.y - 10, s * 0.5, 650, 'laser', 1.5, true);
+      const s = i - (n - 1) / 2, b = this.shot(p.x + s * 14, p.y - 10, s * 0.5, 650, 'laser', 1.5 * HOMING_F, true);
       if (b) { b.kind = 'hlaser'; b.setScale(0.7); b.hw = 3; b.hh = 10; }
     }
     Snd.play('laser');
@@ -2901,7 +2902,7 @@ class Game extends Phaser.Scene {
     const p = this.player, lv = this.up.missile, n = lv >= 3 ? 2 : 1;
     for (let i = 0; i < n; i++) {
       const sd = n === 1 ? (this.honeySide = -(this.honeySide || 1)) : (i ? 1 : -1);
-      const b = this.shot(p.x + sd * 22, p.y - 4, sd * 0.75, 170, 'honey', 3, false);
+      const b = this.shot(p.x + sd * 22, p.y - 4, sd * 0.75, 170, 'honey', 3 * HOMING_F, false);
       if (b) { b.hw = b.hh = 7; b.home = true; b.setScale(0.65); }
     }
     Snd.play('honey');
@@ -2912,7 +2913,7 @@ class Game extends Phaser.Scene {
       if (e.dead) continue;
       const d = Math.hypot(e.x - b.x, e.y - b.y);
       if (d < 80) e.slowT = 2.5;
-      if (e !== hit && d < 70) this.damage(e, 1, e.x, e.y);
+      if (e !== hit && d < 70) this.damage(e, HOMING_F, e.x, e.y);
     }
     this.shock(b.x, b.y, 0xffc93a, 0.9); this.emitter(0xffc93a).explode(8, b.x, b.y); Snd.play('honeyPop');
   }
@@ -2921,7 +2922,7 @@ class Game extends Phaser.Scene {
     this.missSide = -(this.missSide || 1);
     for (let i = 0; i < n; i++) {
       const s = n === 2 ? (i ? 1 : -1) : this.missSide;
-      const m = this.shot(p.x + s * 20, p.y + 6, s * 0.9, 300, 'missile', SEEKER_DAMAGE, false);
+      const m = this.shot(p.x + s * 20, p.y + 6, s * 0.9, 300, 'missile', 3 * HOMING_F, false);
       if (m) { m.hw = 6; m.hh = 9; }
     }
     Snd.play('missile');
