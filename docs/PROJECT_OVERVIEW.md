@@ -180,6 +180,8 @@ Done so far:
   - Same three states as before: full armour → armour cracking → core exposed. Parts still get shot off, each with its own popup (LEG SNAPPED, TENDRILS SEVERED...), using the old wing/mandible/pod attacks.
   - **Mini boss:** comes in lower on the screen (about y 370), has half the main boss's armour and health, two phases with softer attacks, and lunges down at the player every few seconds. It arrives halfway through the level (bar 22 of the track, or halfway through the wave count on eased levels) with its own 124 BPM melodic techno track (`miniSong`). Beating it drops a reward cache (2 P, H, B and 25 crystals; no text), then the level track picks up again at the breakdown (`Mus.start(song, bar)`).
   - Health bars stay at the top in the usual boss bar spot; the track line says MINI BOSS or BOSS FIGHT with the creature's name.
+  - **Hit reactions (all bosses):** the body shudders and each part twitches when your shots land, and every fifth of the armour a few armour plates break off and tumble away.
+  - **Mini boss parts:** mini bosses now lose body parts too, before the core is exposed: Stag Crusher antler jaws and legs, Coil Scorpion pincers and stinger tail, Void Manta gills, jaws and tail whip, Nest Warden stingers and wings, Thorn Stalker blade arms and legs, Hive Guard mandibles and legs. Their parts are weaker (60%) and fire less often than a main boss's; stripping them all pays half the main boss bonus. Wings, legs, tails and tendrils are drawn behind the body.
   - How to Play: "THE BROODMOTHER" page is now "BOSSES".
   - Test switch `TEST_BOSSES = 1` adds MINI BOSS, MAIN BOSS and NEXT LEVEL buttons to the pause menu. Must be 0 before deploying.
 
