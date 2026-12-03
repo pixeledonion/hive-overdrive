@@ -695,7 +695,7 @@ const BossArt = (() => {
   };
   // 6. COIL SCORPION (Centipede family): segmented tail arched over its back, glowing stinger aimed down, crushing pincers
   C.mScorp = (c, armour = true) => {
-    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) line(c, [[120 + s * 22, 74 + i * 10], [120 + s * (56 + i * 3), 62 + i * 14], [120 + s * (66 + i * 2), 80 + i * 16]], P.limb, 2.5);
+    sec('legs', () => { for (const s of [-1, 1]) for (let i = 0; i < 4; i++) line(c, [[120 + s * 22, 74 + i * 10], [120 + s * (56 + i * 3), 62 + i * 14], [120 + s * (66 + i * 2), 80 + i * 16]], P.limb, 2.5); });
     const tail = [[120, 64], [120, 44], [126, 26], [140, 12], [160, 8], [176, 18], [178, 36], [166, 50]];
     sec('tail', () => { tail.forEach(([x, y], i) => { shell(c, Array.from({ length: 6 }, (_, j) => [x + Math.cos(j * Math.PI / 3) * (13 - i * 0.7), y + Math.sin(j * Math.PI / 3) * (11 - i * 0.6)]), 2.2); glow(c, x, y, 6, P.core); dot(c, x, y, 1.8, '#fff');
       poly(c, [[x, y - 8], [x + 3, y - 16], [x + 5, y - 7]], P.body); });
@@ -776,7 +776,7 @@ const BossArt = (() => {
 
   // ---- for the game: draw one layer of a creature. layer: 'body' (no armour, no breakable parts), 'armour', 'cracks', or a part name
   C.PARTS = { brood: ['jawL', 'jawR'], mantis: ['armL', 'armR', 'wings'], wasp: ['wingL', 'wingR', 'jaws'], scarab: ['legL', 'legR', 'horn'], centipede: ['segL', 'segR', 'fangs'], jellyMain: ['tenL', 'tenR', 'tenM'],
-    manta: ['gillL', 'gillR', 'mouth', 'whip'], mThorn: ['armL', 'armR', 'legs'], mNest: ['stingL', 'stingR', 'wings'], mStag: ['antL', 'antR', 'legs'], mScorp: ['pinL', 'pinR', 'tail'], mGuard: ['jawL', 'jawR', 'legs'] };
+    manta: ['gillL', 'gillR', 'mouth', 'whip'], mThorn: ['armL', 'armR', 'legs'], mNest: ['stingL', 'stingR', 'wings'], mStag: ['antL', 'antR', 'legs'], mScorp: ['pinL', 'pinR', 'tail', 'legs'], mGuard: ['jawL', 'jawR', 'legs'] };
   C.layer = (c, fn, pal, mini, layer) => {
     P = PAL[pal]; PART = 'body'; ONLY = false; SEC = null;
     if (layer === 'armour') ONLY = true;
@@ -1318,6 +1318,14 @@ function makeTextures(s) {
     c.save(); c.translate(5, 5);
     const g = c.createLinearGradient(0, 0, 0, 22); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#5cc9a4');
     poly(c, [[9, 2], [16, 9], [9, 20], [2, 9]], g, '#3ccf9c', 1.5, 10);
+    c.restore();
+  });
+  T('gemGold', 40, 46, c => {                                        // gold crystal (1,000 points): drops instead of pickups you can't use
+    glow(c, 20, 22, 20, '255,209,102', 0.7);
+    c.save(); c.translate(6, 6);
+    const g = c.createLinearGradient(0, 0, 0, 32); g.addColorStop(0, '#ffffff'); g.addColorStop(0.45, '#ffe08a'); g.addColorStop(1, '#d99a1e');
+    poly(c, [[14, 2], [25, 13], [14, 31], [3, 13]], g, '#ffd166', 2, 14);
+    poly(c, [[14, 2], [18, 13], [14, 31], [10, 13]], 'rgba(255,255,255,0.35)', null);
     c.restore();
   });
   for (const k in PU) T('pu_' + k, 44, 44, c => {
@@ -2290,7 +2298,7 @@ class Game extends Phaser.Scene {
   // after the level 12 boss: the story ends, the Nightwasp is revealed (first time), then thanks and a choice
   showEnding() {
     this.state = 'ending'; Mus.stop(); this.player.setVisible(false); this.thrust.stop(); this.hudC.setVisible(false); this.stingRing.clear(); this.progBar.clear(); this.bossBar.clear(); this.core.setVisible(false); this.bubble.setVisible(false);
-    this.pShots.clear(); this.eShots.clear(); this.pickups.each(q => { if (q.kind === 'gem') { this.credits++; this.addScore(CRYSTAL_POINTS); } this.pickups.kill(q); }); this.resetBeam(); (this.orbits || []).forEach(o => o.setVisible(false));
+    this.pShots.clear(); this.eShots.clear(); this.pickups.each(q => { if (q.kind === 'gem') { this.credits++; this.addScore(CRYSTAL_POINTS); } else if (q.kind === 'gold') this.addScore(1000); this.pickups.kill(q); }); this.resetBeam(); (this.orbits || []).forEach(o => o.setVisible(false));
     this.endRank = 0; this.checkHighScore(true).then(r => { this.endRank = r; });
     this.openPanel('ending');
   }
@@ -2569,7 +2577,7 @@ class Game extends Phaser.Scene {
 
   openShop() {
     if (this.state !== 'play' || this.dead) return;
-    this.pickups.each(p => { if (p.kind === 'gem') { this.credits++; this.addScore(CRYSTAL_POINTS); } this.pickups.kill(p); });
+    this.pickups.each(p => { if (p.kind === 'gem') { this.credits++; this.addScore(CRYSTAL_POINTS); } else if (p.kind === 'gold') this.addScore(1000); this.pickups.kill(p); });
     this.eShots.clear(); this.pShots.clear();
     this.state = 'shop'; this.drag = null; this.buildShop(); this.saveRun();
     Mus.start(hangarSong(this.level));
@@ -3177,8 +3185,12 @@ class Game extends Phaser.Scene {
   }
   drop(x, y, kind) {
     const p = this.pickups.get(); if (!p) return;
+    // pickups you can't use turn into ones you can: H with a shield up, or B with a full set of bombs, become P; P at max power becomes a gold crystal
+    if ((kind === 'H' && this.shield) || (kind === 'B' && this.bombs >= 5)) kind = 'P';
+    if (kind === 'P' && this.power >= this.capFor(this.weapon)) kind = 'gold';
     const gem = kind === 'gem';
-    p.setTexture(gem ? 'gem' : 'pu_' + kind).setPosition(x + rand(-8, 8), y + rand(-8, 8)).setBlendMode(gem ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL);
+    p.setTexture(gem ? 'gem' : kind === 'gold' ? 'gemGold' : 'pu_' + kind).setPosition(x + rand(-8, 8), y + rand(-8, 8)).setBlendMode(gem ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL);
+    if (!gem) p.setRotation(0);
     p.kind = kind; p.vx = gem ? rand(-140, 140) : rand(-30, 30); p.vy = gem ? rand(-200, -60) : -80;
     if (kind === 'W') { p.cyc = (WEAPONS.indexOf(this.weapon) + 1) % WEAPONS.length; p.cycT = 1.5; p.holdT = 0; p.setTexture('pu_' + WEAPON_INFO[WEAPONS[p.cyc]].pu); }
   }
@@ -3198,8 +3210,9 @@ class Game extends Phaser.Scene {
         }
         break;
       }
-      case 'H': if (this.shield) { this.addScore(500); this.popup(x, y, 'SHIELD +500', '#8fb0ff'); } else { this.shield = 1; this.popup(x, y, 'SHIELD', '#8fb0ff'); } break;   // one shield at a time, lasts one hit
-      case 'B': this.bombs = Math.min(5, this.bombs + 1); this.popup(x, y, 'NOVA BOMB', '#ff5fd2'); break;
+      case 'H': if (this.shield) this.charge(x, y); else { this.shield = 1; this.popup(x, y, 'SHIELD', '#8fb0ff'); } break;   // one shield at a time, lasts one hit; a spare counts as a P
+      case 'B': if (this.bombs >= 5) this.charge(x, y); else { this.bombs++; this.popup(x, y, 'NOVA BOMB', '#ff5fd2'); } break;   // a spare bomb counts as a P
+      case 'gold': this.addScore(1000); this.popup(x, y, 'GOLD +1000', '#ffd166'); Snd.play('gem'); break;
     }
   }
   // weapon change: the announcer says its name and a big title flashes up with the voice

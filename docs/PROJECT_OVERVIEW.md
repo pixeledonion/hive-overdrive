@@ -181,9 +181,11 @@ Done so far:
   - **Mini boss:** comes in lower on the screen (about y 370), has half the main boss's armour and health, two phases with softer attacks, and lunges down at the player every few seconds. It arrives halfway through the level (bar 22 of the track, or halfway through the wave count on eased levels) with its own 124 BPM melodic techno track (`miniSong`). Beating it drops a reward cache (2 P, H, B and 25 crystals; no text), then the level track picks up again at the breakdown (`Mus.start(song, bar)`).
   - Health bars stay at the top in the usual boss bar spot; the track line says MINI BOSS or BOSS FIGHT with the creature's name.
   - **Hit reactions (all bosses):** the body shudders and each part twitches when your shots land, and every fifth of the armour a few armour plates break off and tumble away.
-  - **Mini boss parts:** mini bosses now lose body parts too, before the core is exposed: Stag Crusher antler jaws and legs, Coil Scorpion pincers and stinger tail, Void Manta gills, jaws and tail whip, Nest Warden stingers and wings, Thorn Stalker blade arms and legs, Hive Guard mandibles and legs. Their parts are weaker (60%) and fire less often than a main boss's; stripping them all pays half the main boss bonus. Wings, legs, tails and tendrils are drawn behind the body.
+  - **Mini boss parts:** mini bosses now lose body parts too, before the core is exposed: Stag Crusher antler jaws and legs, Coil Scorpion pincers, stinger tail and legs, Void Manta gills, jaws and tail whip, Nest Warden stingers and wings, Thorn Stalker blade arms and legs, Hive Guard mandibles and legs. Their parts are weaker (60%) and fire less often than a main boss's; stripping them all pays half the main boss bonus. Wings, legs, tails and tendrils are drawn behind the body.
   - How to Play: "THE BROODMOTHER" page is now "BOSSES".
   - Test switch `TEST_BOSSES = 1` adds MINI BOSS, MAIN BOSS and NEXT LEVEL buttons to the pause menu. Must be 0 before deploying.
+
+- **No wasted pickups (3 Dec 2026, on `dev`):** an H (shield) dropped while your shield is up, or a B while you hold 5 bombs, drops as a P instead. A P dropped at max power becomes a gold crystal worth 1,000 points (new `gemGold` texture). If the situation changes while a pickup is falling (say you gain a shield before reaching an H), collecting it counts as a P.
 
 Still to do for 1.0: app packaging (Capacitor), haptics, Android back button, safe-area check on notched phones, icons, screenshots and store listings.
 
