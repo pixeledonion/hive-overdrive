@@ -110,7 +110,7 @@ const SECRET_UNLOCKED_FOR_TESTING = false;
 // TEMPORARY play test: the Bumble starts with Honey Trackers at this upgrade level (0 = off). Must be 0 before deploying.
 const TEST_BUMBLE_HONEY = 0;
 // every ship's homing ability does this share of its old damage (lowered 40% on 3 Dec 2026 after play-testing):
-// Seeker Pod missiles 3 -> 1.8, Homing Lasers 1.5 -> 0.9, Honey Trackers 3 -> 1.8 (splash 1 -> 0.6)
+// Seeker Pod missiles 3 -> 1.8, Homing Lasers 1.05 (no longer pierce), Honey Trackers 3 -> 1.8 (splash 1 -> 0.6)
 const HOMING_F = 0.6;
 // swarm enemies fire this much more often per level (on top of the per-wave rise): level 12 fires 44% more often than level 1
 const LEVEL_FIRE_UP = 0.04;
@@ -2891,7 +2891,7 @@ class Game extends Phaser.Scene {
   fireHomingLasers() {
     const p = this.player, n = this.up.missile + 1;
     for (let i = 0; i < n; i++) {
-      const s = i - (n - 1) / 2, b = this.shot(p.x + s * 14, p.y - 10, s * 0.5, 650, 'laser', 1.5 * HOMING_F, false);   // homing lasers stop at the first enemy they hit
+      const s = i - (n - 1) / 2, b = this.shot(p.x + s * 14, p.y - 10, s * 0.5, 650, 'laser', 1.75 * HOMING_F, false);   // homing lasers stop at the first enemy they hit; 1.05 each so their damage per second matches the Seeker Pods
       if (b) { b.kind = 'hlaser'; b.setScale(0.7); b.hw = 3; b.hh = 10; }
     }
     Snd.play('laser');
