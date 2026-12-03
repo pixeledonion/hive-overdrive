@@ -861,7 +861,21 @@ function bossTextures(scene, def) {
   ['armour', 'crack', 'cracks'].forEach(n => { const b = box(L[n]); if (b) { U.x0 = Math.min(U.x0, b.x0); U.y0 = Math.min(U.y0, b.y0); U.x1 = Math.max(U.x1, b.x1); U.y1 = Math.max(U.y1, b.y1); } });
   U.x0 = Math.max(0, U.x0); U.y0 = Math.max(0, U.y0); U.x1 = Math.min(CW, U.x1); U.y1 = Math.min(CH, U.y1);
   ['body', 'armour', 'crack', 'cracks'].forEach(n => crop(`${id}_${n}`, L[n], U));
-  const T = { body: id + '_body', armour: id + '_armour', crack: id + '_crack', cracks: id + '_cracks',
+  {                                                               // a bright rim just outside the body's outline (flashes when the armour is hit)
+    const src = scene.textures.get(`${id}_body`).getSourceImage(), w = src.width, h = src.height;
+    const mk = document.createElement('canvas'); mk.width = w; mk.height = h; const m = mk.getContext('2d'); m.drawImage(src, 0, 0);
+    const id2 = m.getImageData(0, 0, w, h), d = id2.data;           // solid shape only (ignore the soft glow around it)
+    for (let i = 0; i < d.length; i += 4) { const on = d[i + 3] > 150; d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = on ? 255 : 0; }
+    m.putImageData(id2, 0, 0);
+    const rim = document.createElement('canvas'); rim.width = w; rim.height = h; const r = rim.getContext('2d');
+    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; r.drawImage(mk, Math.cos(a) * 4, Math.sin(a) * 4); }
+    r.globalCompositeOperation = 'destination-out'; r.drawImage(mk, 0, 0);
+    const o = document.createElement('canvas'); o.width = w; o.height = h; const g = o.getContext('2d');
+    g.shadowColor = '#ffffff'; g.shadowBlur = 10; g.drawImage(rim, 0, 0); g.shadowBlur = 0; g.drawImage(rim, 0, 0);
+    if (scene.textures.exists(`${id}_edge`)) scene.textures.remove(`${id}_edge`);
+    scene.textures.addCanvas(`${id}_edge`, o);
+  }
+  const T = { body: id + '_body', edge: id + '_edge', armour: id + '_armour', crack: id + '_crack', cracks: id + '_cracks',
     origin: [(cx - U.x0) / (U.x1 - U.x0), (cy - U.y0) / (U.y1 - U.y0)],
     halfW: (bb.x1 - bb.x0) / 2, top: cy - U.y0, bottom: U.y1 - cy, rx: (bb.x1 - bb.x0) * 0.34, ry: (bb.y1 - bb.y0) * 0.3, parts: [] };
   const [kx, ky] = BossArt.core(def.fn, def.artMini); T.core = [80 * k + kx * k - cx, 90 * k + ky * k - cy];
@@ -881,7 +895,7 @@ function freeBossTextures(scene, level) {
   const keep = [bossDef(level), bossDef(level, true)].map(d => `bx_${d.fn}_${d.pal}_${d.artMini ? 1 : 0}`);
   Object.keys(BOSS_TEX).forEach(id => {
     if (keep.includes(id)) return;
-    const T = BOSS_TEX[id]; [T.body, T.armour, T.crack, T.cracks, ...T.parts.map(p => p.key)].forEach(key => { if (scene.textures.exists(key)) scene.textures.remove(key); });
+    const T = BOSS_TEX[id]; [T.body, T.edge, T.armour, T.crack, T.cracks, ...T.parts.map(p => p.key)].forEach(key => { if (scene.textures.exists(key)) scene.textures.remove(key); });
     delete BOSS_TEX[id];
   });
 }
@@ -1761,7 +1775,7 @@ class Game extends Phaser.Scene {
     h.mute = add(this.add.text(W - 100, 82, Snd.muted ? '×' : '♪', st(20)).setOrigin(0.5));
     h.pause = add(this.add.text(W - 46, 82, 'II', st(18)).setOrigin(0.5));
     h.weapon = add(this.add.text(18, H - 90, '', st(16, '#ffd166')));
-    h.lives = []; for (let i = 0; i < 6; i++) h.lives.push(add(this.add.image(30 + i * 28, H - 40, 'shipMini')));
+    h.lives = []; for (let i = 0; i < 7; i++) h.lives.push(add(this.add.image(30 + i * 28, H - 40, 'shipMini')));
     h.credits = add(this.add.text(W / 2, H - 64, '◆ 0', st(24, '#a8ffe0')).setOrigin(0.5));
     h.shield = add(this.add.text(W / 2, H - 30, '', st(14, '#8fb0ff')).setOrigin(0.5));
     h.bombBtn = add(this.add.image(W - 62, H - 54, 'bombBtn'));
@@ -2610,7 +2624,7 @@ class Game extends Phaser.Scene {
       { name: this.ship.sub, desc: this.ship.subDesc, lvl: u.missile, max: 3, cost: [270, 540, 900][u.missile], buy: () => u.missile++ },
       { name: 'CRYSTAL MAGNET', desc: 'Pull crystals in from farther away', lvl: u.magnet, max: 3, cost: [120, 270, 480][u.magnet], buy: () => u.magnet++ },
       { name: 'NOVA BOMB', desc: 'Clears the screen. Hold up to 5', lvl: this.bombs, max: 5, cost: 180, buy: () => this.bombs++ },
-      { name: 'SPARE HULL', desc: 'One extra life. Hold up to 5', lvl: this.lives, max: 5, cost: 750, buy: () => this.lives++ },
+      { name: 'SPARE HULL', desc: 'One extra life. Hold up to 7', lvl: this.lives, max: 7, cost: 750, buy: () => this.lives++ },
     ];
   }
   buildShop() {
@@ -2983,9 +2997,10 @@ class Game extends Phaser.Scene {
     const hp = Math.round((260 + this.level * 110) * bk * mk), armor = Math.round((300 + this.level * 120) * bk * mk);
     e.crackImg = this.add.image(e.x, e.y, T.cracks).setOrigin(ox, oy).setDepth(11.3).setVisible(false);
     e.armorImg = this.add.image(e.x, e.y, T.armour).setOrigin(ox, oy).setDepth(11.5);
+    e.edgeFlash = this.add.image(e.x, e.y, T.edge).setOrigin(ox, oy).setDepth(11.05).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setTint(def.pal === 'red' ? 0xffd0e0 : 0xd8f4ff);   // the outline flashes when the armour is hit
     e.armGlow = this.add.image(e.x, e.y, T.armour).setOrigin(ox, oy).setDepth(11.55).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);   // glows brighter as the armour weakens
     e.coreGlow = this.add.image(e.x, e.y, 'spark').setDepth(11.4).setBlendMode(Phaser.BlendModes.ADD).setTint(def.pal === 'red' ? 0xff4d6d : 0xff5fd2).setScale(0).setAlpha(0);
-    Object.assign(e, { armor, maxArmor: armor, extras: [e.armorImg, e.armGlow, e.crackImg, e.coreGlow] });
+    Object.assign(e, { armor, maxArmor: armor, extras: [e.armorImg, e.armGlow, e.edgeFlash, e.crackImg, e.coreGlow] });
     const restY = mini ? Math.max(360, 150 + T.top) : Math.max(210, 168 + T.top);
     Object.assign(e, { kind: 'boss', mini, def, T, restY, core: T.core, hp, maxHp: hp, rx: T.rx, ry: T.ry, t: 0, flash: -1, state: 'bossIn', phase: 1, a: 2, b: 3, c: 3, ang: 0, spin: 0, lt: 3.5, lp: 1 });
     e.ampW = Phaser.Math.Clamp(W / 2 - T.wide - 6, 24, 150); e.amp = Phaser.Math.Clamp(W / 2 - T.halfW - 10, 40, 150);   // sway: narrower while the side parts are on
@@ -3029,7 +3044,7 @@ class Game extends Phaser.Scene {
   updateBoss(e, dt) {
     const ry = e.restY;
     if (e.state === 'bossIn') {                                     // flies in and fights as soon as it arrives; it can be hit straight away
-      e.y += (ry - e.y) * Math.min(1, dt * 1.8); e.armorImg.setPosition(e.x, e.y); e.armGlow.setPosition(e.x, e.y); e.crackImg.setPosition(e.x, e.y);
+      e.y += (ry - e.y) * Math.min(1, dt * 1.8); e.armorImg.setPosition(e.x, e.y); e.armGlow.setPosition(e.x, e.y); e.crackImg.setPosition(e.x, e.y); e.edgeFlash.setPosition(e.x, e.y).setAlpha(Math.max(0, e.edgeFlash.alpha - dt * 7));
       if (Math.abs(e.y - ry) < 4) { e.state = 'boss'; e.t = 0; this.startPhase(e, 1); }
       return;
     }
@@ -3042,6 +3057,7 @@ class Game extends Phaser.Scene {
     e.x = W / 2 + Math.sin(e.t * (e.mini ? 0.75 : 0.55)) * amp; e.y = ry + Math.sin(e.t * 1.1) * (e.mini ? 14 : 18) + dy;
     if (e.jolt > 0) { e.jolt -= dt; const j = e.jolt / 0.12; e.x += rand(-2.5, 2.5) * j; e.y += rand(-2.5, 2.5) * j - 2 * j; }   // shudders under fire (its parts follow)
     e.armorImg.setPosition(e.x, e.y); e.crackImg.setPosition(e.x, e.y);
+    e.edgeFlash.setPosition(e.x, e.y).setAlpha(Math.max(0, e.edgeFlash.alpha - dt * 7));
     if (e.armor > 0) { const w = 1 - e.armor / e.maxArmor; e.armGlow.setPosition(e.x, e.y).setAlpha(Math.min(1, w * 1.15) * (0.7 + 0.3 * Math.sin(this.t * (5 + 12 * w)))).setTint(w > 0.6 ? 0xffc8a0 : 0xffffff); }   // brighter and faster pulsing as it weakens
     if (e.armor <= 0) e.coreGlow.setPosition(e.x + e.core[0], e.y + e.core[1]).setScale((e.mini ? 2.4 : 3.2) + Math.sin(this.t * 9) * 0.6).setAlpha(0.85);
     const ph = e.armor > 0 ? 1 : e.mini || e.hp / e.maxHp > 0.5 ? 2 : 3;
@@ -3068,13 +3084,15 @@ class Game extends Phaser.Scene {
     if (ph === 1) {
       if (e.a <= 0) { e.a = 1.5; this.ring(bx, by, 14, 190, e.t, 'orbP'); }
       if (e.b <= 0) { e.b = 2.1; this.fan(bx, by + 14, 5, 0.5, 300, 'orbY'); }
-    } else if (ph === 2) {
-      if (e.spin % 4 < 2.8 && e.a <= 0) { e.a = 0.07; e.ang += 0.32; for (let k = 0; k < 3; k++) this.eShot(bx, by, e.ang + k * Math.PI * 2 / 3, 210, 'orbB'); }
-      if (e.b <= 0) { e.b = 2.4; this.ring(bx, by, 20, 160, 0, 'orbP'); }
+    } else if (ph === 2) {                                          // levels 1-6 (not Elite): the core phases fire about a third fewer bullets
+      const soft = !e.def.elite;
+      if (e.spin % 4 < 2.8 && e.a <= 0) { e.a = soft ? 0.1 : 0.07; e.ang += 0.32; for (let k = 0; k < 3; k++) this.eShot(bx, by, e.ang + k * Math.PI * 2 / 3, 210, 'orbB'); }
+      if (e.b <= 0) { e.b = soft ? 2.8 : 2.4; this.ring(bx, by, soft ? 14 : 20, 160, 0, 'orbP'); }
     } else {
-      if (e.a <= 0) { e.a = 0.08; e.ang -= 0.27; for (let k = 0; k < 4; k++) this.eShot(bx, by, e.ang + k * Math.PI / 2, 240, 'orbB'); }
-      if (e.b <= 0) { e.b = 1.6; this.fan(bx, by + 14, 7, 0.8, 340, 'orbY'); }
-      if (e.c <= 0) { e.c = 3; this.spawn({ kind: 'kamikaze' }); this.spawn({ kind: 'kamikaze' }); }
+      const soft = !e.def.elite, arms = soft ? 3 : 4;
+      if (e.a <= 0) { e.a = soft ? 0.11 : 0.08; e.ang -= 0.27; for (let k = 0; k < arms; k++) this.eShot(bx, by, e.ang + k * Math.PI * 2 / arms, 240, 'orbB'); }
+      if (e.b <= 0) { e.b = soft ? 2.1 : 1.6; this.fan(bx, by + 14, soft ? 5 : 7, 0.8, 340, 'orbY'); }
+      if (e.c <= 0) { e.c = soft ? 4.5 : 3; this.spawn({ kind: 'kamikaze' }); this.spawn({ kind: 'kamikaze' }); }
     }
   }
   // a boss part was shot off: its attack stops, the core gets angrier, and stripping every part pays a bonus
@@ -3121,7 +3139,7 @@ class Game extends Phaser.Scene {
     if (Snd.ctx && Snd.gap('plate', 0.1)) Snd.hit('clave', Snd.ctx.currentTime, 0.25, Snd.fx, 1.1);
   }
   armorBreak(e) {
-    e.armor = 0; e.armorImg.setVisible(false); if (e.armGlow) e.armGlow.setVisible(false); if (e.crackImg) e.crackImg.setVisible(true);
+    e.armor = 0; e.armorImg.setVisible(false); if (e.armGlow) e.armGlow.setVisible(false); if (e.edgeFlash) e.edgeFlash.setVisible(false); if (e.crackImg) e.crackImg.setVisible(true);
     for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; this.explode(e.x + Math.cos(a) * 50, e.y + Math.sin(a) * 30, 0xc8d4ff, 14); }
     this.shock(e.x, e.y, 0xc8d4ff, 3); this.cameras.main.shake(500, 0.016); this.flash(0.5); this.hitStop = 0.08;
     Snd.play('bigboom', Mus.on ? Mus.nextGrid() : 0);
@@ -3158,6 +3176,7 @@ class Game extends Phaser.Scene {
       if (af < 0.5 && e.T && e.armorImg.texture.key !== e.T.crack) { e.armorImg.setTexture(e.T.crack); e.armGlow.setTexture(e.T.crack); }
       const stp = Math.ceil(af * 5); if (e.T && stp < e.armStep && af > 0) { e.armStep = stp; this.plateBurst(e); }   // every fifth of the armour, plates break off
       e.armorImg.setTint(af < 0.25 ? 0xffd0d0 : 0xffffff);
+      if (e.edgeFlash) e.edgeFlash.setAlpha(1);
       this.hitFx.explode(1, x, y); if (Snd.ctx && Snd.gap('armor', 0.07)) Snd.hit('clave', Snd.ctx.currentTime, 0.12, Snd.fx, 1.6);
       if (e.armor <= 0) this.armorBreak(e);
       return;
