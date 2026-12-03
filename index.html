@@ -2205,7 +2205,7 @@ class Game extends Phaser.Scene {
   shot(x, y, a, sp, key, dmg, pierce) {
     const b = this.pShots.get(); if (!b) return null;
     b.setTexture(this.wtex(key)).setPosition(x, y).setRotation(a);
-    Object.assign(b, { vx: Math.sin(a) * sp, vy: -Math.cos(a) * sp, dmg, pierce, kind: key, hits: pierce ? new Set() : null, hw: key === 'laser' ? 3 : 5, hh: key === 'laser' ? 15 : 11, ang: a, life: undefined, big: false, shards: 0, pierceLeft: 0, burstPierce: 0, swellTo: 0 });
+    Object.assign(b, { vx: Math.sin(a) * sp, vy: -Math.cos(a) * sp, dmg, pierce, kind: key, hits: pierce ? new Set() : null, hw: key === 'laser' ? 3 : 5, hh: key === 'laser' ? 15 : 11, ang: a, life: undefined, homeT: 0, big: false, shards: 0, pierceLeft: 0, burstPierce: 0, swellTo: 0 });
     return b;
   }
   fireMain() {
@@ -2426,9 +2426,9 @@ class Game extends Phaser.Scene {
     }
     Snd.play('missile');
   }
-  nearestEnemy(x, y) {
+  nearestEnemy(x, y, skip) {
     let best = null, bd = Infinity;
-    for (const e of this.enemies) { if (e.dead || e.y < 0) continue; const d = (e.x - x) ** 2 + (e.y - y) ** 2; if (d < bd) { bd = d; best = e; } }
+    for (const e of this.enemies) { if (e.dead || e.y < 0 || (skip && skip.has(e))) continue; const d = (e.x - x) ** 2 + (e.y - y) ** 2; if (d < bd) { bd = d; best = e; } }
     return best;
   }
   bomb() {
@@ -2832,8 +2832,15 @@ class Game extends Phaser.Scene {
     // ---- player shots
     this.pShots.each(b => {
       if (b.kind === 'missile' || b.kind === 'hlaser' || b.kind === 'honey' || (b.kind === 'tracer' && b.home)) {
-        const tg = this.nearestEnemy(b.x, b.y), turn = b.kind === 'honey' ? 3.2 : b.kind === 'tracer' ? 6 : b.kind === 'hlaser' ? 9 : 7;     // retargets every frame; with no target it straightens and leaves
-        if (tg) { const want = Math.atan2(tg.x - b.x, -(tg.y - b.y)); const d = Phaser.Math.Angle.Wrap(want - b.ang); b.ang += Phaser.Math.Clamp(d, -turn * dt, turn * dt); }
+        // retargets every frame, skipping anything a piercing shot has already hit (homing lasers used to circle the boss forever);
+        // with no target it straightens and leaves
+        const tg = this.nearestEnemy(b.x, b.y, b.hits), turn = b.kind === 'honey' ? 3.2 : b.kind === 'tracer' ? 6 : b.kind === 'hlaser' ? 9 : 7;
+        if (tg) {
+          const want = Math.atan2(tg.x - b.x, -(tg.y - b.y)), d = Phaser.Math.Angle.Wrap(want - b.ang), dist = Math.hypot(tg.x - b.x, tg.y - b.y);
+          const tr = turn * (dist < 180 ? 1 + (180 - dist) / 45 : 1);   // turns harder up close, so it can't orbit a target it is too fast to reach
+          b.ang += Phaser.Math.Clamp(d, -tr * dt, tr * dt);
+        }
+        b.homeT = (b.homeT || 0) + dt; if (b.homeT > (b.kind === 'honey' ? 5 : 3)) { this.pShots.kill(b); return; }   // never loops for long: fizzles out
         else b.ang *= 1 - Math.min(1, dt * 3);
         const s = b.kind === 'honey' ? Math.min(330, Math.hypot(b.vx, b.vy) + 260 * dt) : b.kind === 'tracer' ? 700 : b.kind === 'hlaser' ? 900 : Math.min(780, Math.hypot(b.vx, b.vy) + 900 * dt);
         if (b.kind === 'honey') b.setScale(0.65 * (1 + Math.sin(this.t * 14 + b.x * 0.05) * 0.14));   // the blob wobbles as it drifts (65% size)
