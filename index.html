@@ -2891,7 +2891,7 @@ class Game extends Phaser.Scene {
   fireHomingLasers() {
     const p = this.player, n = this.up.missile + 1;
     for (let i = 0; i < n; i++) {
-      const s = i - (n - 1) / 2, b = this.shot(p.x + s * 14, p.y - 10, s * 0.5, 650, 'laser', 1.5 * HOMING_F, true);
+      const s = i - (n - 1) / 2, b = this.shot(p.x + s * 14, p.y - 10, s * 0.5, 650, 'laser', 1.5 * HOMING_F, false);   // homing lasers stop at the first enemy they hit
       if (b) { b.kind = 'hlaser'; b.setScale(0.7); b.hw = 3; b.hh = 10; }
     }
     Snd.play('laser');
