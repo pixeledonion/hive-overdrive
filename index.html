@@ -109,6 +109,10 @@ const FRIENDLY_MINT = true;
 const SECRET_UNLOCKED_FOR_TESTING = false;
 // TEMPORARY play test: the Bumble starts with Honey Trackers at this upgrade level (0 = off). Must be 0 before deploying.
 const TEST_BUMBLE_HONEY = 0;
+// damage of one Seeker Pod homing missile (was 3; lowered 40% on 3 Dec 2026 after play-testing)
+const SEEKER_DAMAGE = 1.8;
+// swarm enemies fire this much more often per level (on top of the per-wave rise): level 12 fires 44% more often than level 1
+const LEVEL_FIRE_UP = 0.04;
 // TEMPORARY play test: pause menu buttons to call the mini boss or the main boss now, or jump to the next level (0 = off). Must be 0 before deploying.
 const TEST_BOSSES = 1;
 // developer mode: add ?dev=1 to the address for the level-skip key/button, the secret ship and the debug hooks (off for players)
@@ -458,7 +462,8 @@ const NAME_B = ['Hive', 'Swarm', 'Nectar', 'Drone', 'Comb', 'Pulse', 'Sting', 'Q
 const BossArt = (() => {
   let PART = null, SEC = null, ONLY = false, BYPASS = false;
   const ok = () => BYPASS || (!ONLY && (PART === null || (PART === 'body' ? !SEC : SEC === PART)));
-  const sec = (n, f) => { const o = SEC; SEC = n; f(); SEC = o; };
+  let REC = null;   // while listing a creature's parts, every section name is recorded here
+  const sec = (n, f) => { if (n && REC) REC.add(n); const o = SEC; SEC = n; f(); SEC = o; };
   const poly = (c, pts, fill, stroke, lw = 2.5, blur = 12) => { if (!ok()) return; c.save(); c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath();
     if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.shadowColor = stroke; c.shadowBlur = blur; c.strokeStyle = stroke; c.lineWidth = lw; c.lineJoin = 'round'; c.stroke(); } c.restore(); };
   const path = (c, fn, fill, stroke, lw = 2.5, blur = 12) => { if (!ok()) return; c.save(); c.beginPath(); fn(); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.shadowColor = stroke; c.shadowBlur = blur; c.strokeStyle = stroke; c.lineWidth = lw; c.lineJoin = 'round'; c.lineCap = 'round'; c.stroke(); } c.restore(); };
@@ -513,7 +518,7 @@ const BossArt = (() => {
     const rx = mini ? 78 : 102, ry = mini ? 50 : 60;
     shell(c, spiky(120, 70, rx, ry, mini ? 14 : 22, 1.22));
     poly(c, spiky(120, 70, rx * 0.66, ry * 0.62, 12, 1), null, P.vein, 2, 0);
-    for (const s of [-1, 1]) sec(s < 0 ? 'jawL' : 'jawR', () => {
+    for (const s of [-1, 1]) sec('jaw.' + (s < 0 ? 'L' : 'R'), () => {
       path(c, () => { c.moveTo(120 + s * 34, 112); c.quadraticCurveTo(120 + s * 62, 140, 120 + s * 14, 166); c.lineTo(120 + s * 22, 146); c.quadraticCurveTo(120 + s * 36, 132, 120 + s * 18, 116); c.closePath(); }, P.limbFill, P.limb, 2.5, 14);
       for (let t = 0; t < 3; t++) poly(c, [[120 + s * (26 - t * 3), 128 + t * 9], [120 + s * (18 - t * 3), 134 + t * 9], [120 + s * (25 - t * 3), 136 + t * 9]], P.tooth);
     });
@@ -527,13 +532,13 @@ const BossArt = (() => {
   C.mantis = (c, armour = true, mini = false) => {
     const k = mini ? 0.72 : 1;
     // wings: two pairs swept up and back like blades
-    sec('wings', () => { for (const s of [-1, 1]) { wing(c, 120 + s * 8, 40, 120 + s * 116 * k, 2, s, 26 * k, 7); if (!mini) wing(c, 120 + s * 8, 52, 120 + s * 98, 40, s, 18, 5); } });
+    for (const s of [-1, 1]) { sec('wing.' + (s < 0 ? 'L' : 'R') + 0, () => wing(c, 120 + s * 8, 40, 120 + s * 116 * k, 2, s, 26 * k, 7)); if (!mini) sec('wing.' + (s < 0 ? 'L' : 'R') + 1, () => wing(c, 120 + s * 8, 52, 120 + s * 98, 40, s, 18, 5)); }
     // abdomen and thorax: ridged plates with side spines
     shell(c, [[120, 4], [134, 18], [138, 44], [132, 62], [138, 80], [128, 98], [112, 98], [102, 80], [108, 62], [102, 44], [106, 18]]);
     for (const y of [20, 34, 48, 62, 76]) line(c, [[110, y], [130, y]], P.vein, 1.5, 0);
     for (const s of [-1, 1]) for (const y of [26, 54, 72]) poly(c, [[120 + s * 16, y], [120 + s * 28, y - 6], [120 + s * 17, y + 6]], P.body);
     // raptor arms: spiked upper arm, spined forearm, serrated scythe
-    for (const s of [-1, 1]) sec(s < 0 ? 'armL' : 'armR', () => {
+    for (const s of [-1, 1]) sec('blade.' + (s < 0 ? 'L' : 'R'), () => {
       const sh = [120 + s * 16, 84], el = [120 + s * 62 * k, 70 * k + 26], wr = [120 + s * 70 * k, 128 * k + 24];
       line(c, [sh, el], P.limb, 8 * k + 1, 14); line(c, [el, wr], P.limb, 6 * k + 1, 14);
       for (let t = 1; t <= 3; t++) { const x = sh[0] + (el[0] - sh[0]) * t / 4, y = sh[1] + (el[1] - sh[1]) * t / 4; poly(c, [[x, y - 3], [x + s * 4, y - 14], [x + s * 6, y - 2]], P.limb); }
@@ -560,11 +565,11 @@ const BossArt = (() => {
   // 3. VOID MANTA: hooked wing tips, barbed tail, wide jaw lined with teeth
   C.manta = (c, armour = true, mini = false) => {
     const k = mini ? 0.72 : 1, X = d => 120 + d * k;
-    sec('whip', () => { line(c, [[120, 50], [128, 26], [114, 12], [124, 0]], P.limb, 3); poly(c, [[118, 2], [124, -8], [130, 4]], P.limb); });
+    sec('whip.0', () => { line(c, [[120, 50], [128, 26], [114, 12], [124, 0]], P.limb, 3); poly(c, [[118, 2], [124, -8], [130, 4]], P.limb); });
     path(c, () => { c.moveTo(120, 40); c.bezierCurveTo(X(50), 34, X(96), 50, X(118), 86); c.lineTo(X(104), 112); c.lineTo(X(100), 92); c.bezierCurveTo(X(70), 96, X(46), 110, X(30), 128);
       c.lineTo(X(-30), 128); c.bezierCurveTo(X(-46), 110, X(-70), 96, X(-100), 92); c.lineTo(X(-104), 112); c.lineTo(X(-118), 86); c.bezierCurveTo(X(-96), 50, X(-50), 34, 120, 40); }, grad(c, 34, 130, P.fillA, P.fillB), P.body, 3, 18);
-    for (const s of [-1, 1]) sec(s < 0 ? 'gillL' : 'gillR', () => { for (let i = 0; i < 3; i++) line(c, [[X(s * (42 + i * 12)), 82], [X(s * (48 + i * 12)), 98]], P.limb, 2.5); });
-    sec('mouth', () => { path(c, () => { c.moveTo(X(-30), 118); c.quadraticCurveTo(120, 160, X(30), 118); c.closePath(); }, P.fillB, P.limb, 2.5, 12);
+    for (const s of [-1, 1]) sec('gill.' + (s < 0 ? 'L' : 'R'), () => { for (let i = 0; i < 3; i++) line(c, [[X(s * (42 + i * 12)), 82], [X(s * (48 + i * 12)), 98]], P.limb, 2.5); });
+    sec('mouth.0', () => { path(c, () => { c.moveTo(X(-30), 118); c.quadraticCurveTo(120, 160, X(30), 118); c.closePath(); }, P.fillB, P.limb, 2.5, 12);
     fangs(c, 120, 118, 7, 8 * k, 14); });
     eyePair(c, 120, 104, 30 * k, 11, 6);
     glow(c, 120, 68, 26, P.core); dot(c, 120, 68, 6, '#fff');
@@ -582,7 +587,7 @@ const BossArt = (() => {
     for (let i = 0; i < 4; i++) { const y = 14 + i * 13, w = 10 + i * 6; poly(c, [[120 - w, y], [120, y + 7], [120 + w, y], [120 + w, y + 4], [120, y + 11], [120 - w, y + 4]], P.accent); }
     for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const y = 28 + i * 14, x = 120 + s * (24 + i * 2); poly(c, [[x, y], [x + s * 12, y - 6], [x + s * 2, y + 7]], P.body); }
     // wings: two wide pairs, torn trailing edges
-    for (const s of [-1, 1]) sec(s < 0 ? 'wingL' : 'wingR', () => { wing(c, 120 + s * 14, 74, 120 + s * 118 * k, 26 + (1 - k) * 30, s, 36 * k, 9); if (!mini) wing(c, 120 + s * 14, 84, 120 + s * 104, 100, -s, 20, 6); });
+    for (const s of [-1, 1]) { sec('wing.' + (s < 0 ? 'L' : 'R') + 0, () => wing(c, 120 + s * 14, 74, 120 + s * 118 * k, 26 + (1 - k) * 30, s, 36 * k, 9)); if (!mini) sec('wing.' + (s < 0 ? 'L' : 'R') + 1, () => wing(c, 120 + s * 14, 84, 120 + s * 104, 100, -s, 20, 6)); }
     // thorax with side spikes
     shell(c, [[96, 68], [144, 68], [152, 84], [140, 100], [100, 100], [88, 84]]);
     for (const s of [-1, 1]) poly(c, [[120 + s * 30, 76], [120 + s * 46, 68], [120 + s * 32, 90]], P.body);
@@ -601,7 +606,7 @@ const BossArt = (() => {
       eye(c, 120 + s * 26, hy + 19, 12, 6, s);
       line(c, [[120 + s * 6, hy + 2], [120 + s * 14, hy - 20], [120 + s * 30, hy - 30]], P.body, 1.5, 6);   // antennae
       // crossing serrated mandibles
-      sec('jaws', () => { const m = [[120 + s * 18, hy + 44], [120 + s * 36, hy + 54], [120 + s * 28, hy + 70], [120 - s * 8, hy + 74], [120 + s * 12, hy + 62]];
+      sec('jaw.' + (s < 0 ? 'L' : 'R'), () => { const m = [[120 + s * 18, hy + 44], [120 + s * 36, hy + 54], [120 + s * 28, hy + 70], [120 - s * 8, hy + 74], [120 + s * 12, hy + 62]];
       poly(c, m, P.limbFill, P.limb, 2.5, 14);
       for (let t = 0; t < 3; t++) poly(c, [[120 + s * (16 - t * 7), hy + 62 + t * 3], [120 + s * (10 - t * 7), hy + 63 + t * 3], [120 + s * (13 - t * 7), hy + 69 + t * 3]], P.tooth); });
     }
@@ -613,13 +618,13 @@ const BossArt = (() => {
   // 5. SCARAB COLOSSUS: ridged shell, forked spiked horn, barbed legs, pincer jaws
   C.scarab = (c, armour = true, mini = false) => {
     const k = mini ? 0.75 : 1;
-    for (const s of [-1, 1]) sec(s < 0 ? 'legL' : 'legR', () => { for (let i = 0; i < 3; i++) { const p = [[120 + s * 60 * k, 44 + i * 24 * k], [120 + s * 100 * k, 34 + i * 28 * k], [120 + s * 116 * k, 60 + i * 30 * k]]; line(c, p, P.limb, 4); poly(c, [[p[1][0], p[1][1]], [p[1][0] + s * 4, p[1][1] - 12], [p[1][0] + s * 9, p[1][1] + 2]], P.limb); } });
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) sec('leg.' + (s < 0 ? 'L' : 'R') + i, () => { const p = [[120 + s * 60 * k, 44 + i * 24 * k], [120 + s * 100 * k, 34 + i * 28 * k], [120 + s * 116 * k, 60 + i * 30 * k]]; line(c, p, P.limb, 4); poly(c, [[p[1][0], p[1][1]], [p[1][0] + s * 4, p[1][1] - 12], [p[1][0] + s * 9, p[1][1] + 2]], P.limb); });
     shell(c, spiky(120, 70 * k + 4, 78 * k, 62 * k, mini ? 12 : 18, 1.12), 3.5);
     line(c, [[120, 12 * k + 4], [120, 128 * k]], P.vein, 2.5, 0);
     for (const s of [-1, 1]) line(c, [[120 + s * 10, 20 * k + 6], [120 + s * 50 * k, 60 * k + 4], [120 + s * 40 * k, 112 * k]], P.vein, 2, 0);
     const hy = 126 * k + 8;
     poly(c, [[94, hy - 8], [146, hy - 8], [138, hy + 14], [102, hy + 14]], P.fillA, P.body, 3, 12);
-    sec('horn', () => {
+    sec('horn.0', () => {
     poly(c, [[112, hy + 10], [104, hy + 34], [116, hy + 22], [120, hy + 40], [124, hy + 22], [136, hy + 34], [128, hy + 10]], P.limbFill, P.limb, 2.5, 16);
     for (const s of [-1, 1]) poly(c, [[120 + s * 24, hy + 8], [120 + s * 34, hy + 24], [120 + s * 16, hy + 30], [120 + s * 22, hy + 18]], P.tooth, P.limb, 1.5);
     });
@@ -632,17 +637,17 @@ const BossArt = (() => {
   C.centipede = (c, armour = true, mini = false) => {
     const all = [[208, 112], [216, 76], [200, 44], [166, 24], [124, 18], [82, 24], [48, 44], [36, 78], [52, 108], [82, 126]];
     const seg = mini ? all.slice(3).map(([x, y]) => [120 + (x - 120) * 0.78, 70 + (y - 70) * 0.78 + 4]) : all;
-    seg.forEach(([x, y], i) => sec(mini ? null : i <= 2 ? 'segR' : i >= 6 && i <= 8 ? 'segL' : null, () => {
+    seg.forEach(([x, y], i) => sec(mini ? null : i <= 2 || (i >= 6 && i <= 8) ? 'seg.' + i : null, () => {   // the end segments come off whole; the others lose their legs
       const a = Math.atan2(y - 74, x - 124);
-      for (const d of [-0.5, 0.5]) { const b = a + d; poly(c, [[x + Math.cos(b) * 10, y + Math.sin(b) * 10], [x + Math.cos(b) * 30, y + Math.sin(b) * 30 + 4], [x + Math.cos(b + 0.25) * 12, y + Math.sin(b + 0.25) * 12]], P.limb); }
+      sec(mini ? null : i <= 2 || (i >= 6 && i <= 8) ? 'seg.' + i : 'leg.' + i, () => { for (const d of [-0.5, 0.5]) { const b = a + d; poly(c, [[x + Math.cos(b) * 10, y + Math.sin(b) * 10], [x + Math.cos(b) * 30, y + Math.sin(b) * 30 + 4], [x + Math.cos(b + 0.25) * 12, y + Math.sin(b + 0.25) * 12]], P.limb); } });
       shell(c, Array.from({ length: 6 }, (_, j) => [x + Math.cos(a + j * Math.PI / 3) * 17, y + Math.sin(a + j * Math.PI / 3) * 15]), 2.5);
       poly(c, [[x - Math.cos(a) * 6, y - Math.sin(a) * 6], [x - Math.cos(a) * 24, y - Math.sin(a) * 24], [x - Math.cos(a + 0.3) * 8, y - Math.sin(a + 0.3) * 8]], P.body);
       glow(c, x, y, 9, P.core); dot(c, x, y, 2.5, '#fff');
-      if (armour && i % 2 === 1) H(c, [[x, y]], 8);
+      if (armour && (mini ? i % 2 === 1 : i >= 3 && i <= 5 || i === 9)) H(c, [[x, y]], 8);   // plates only on segments that can't be shot off
     }));
     const hx = 120, hy = mini ? 134 : 138;
     shell(c, [[hx - 28, hy - 14], [hx - 14, hy - 24], [hx + 14, hy - 24], [hx + 28, hy - 14], [hx + 22, hy + 12], [hx, hy + 20], [hx - 22, hy + 12]]);
-    for (const s of [-1, 1]) sec('fangs', () => path(c, () => { c.moveTo(hx + s * 16, hy + 10); c.quadraticCurveTo(hx + s * 34, hy + 30, hx + s * 6, hy + 34); c.lineTo(hx + s * 12, hy + 28); c.quadraticCurveTo(hx + s * 24, hy + 24, hx + s * 10, hy + 14); c.closePath(); }, P.limbFill, P.limb, 2.5, 12));
+    for (const s of [-1, 1]) sec('fang.' + (s < 0 ? 'L' : 'R'), () => path(c, () => { c.moveTo(hx + s * 16, hy + 10); c.quadraticCurveTo(hx + s * 34, hy + 30, hx + s * 6, hy + 34); c.lineTo(hx + s * 12, hy + 28); c.quadraticCurveTo(hx + s * 24, hy + 24, hx + s * 10, hy + 14); c.closePath(); }, P.limbFill, P.limb, 2.5, 12));
     for (const s of [-1, 1]) line(c, [[hx + s * 14, hy - 22], [hx + s * 30, hy - 42], [hx + s * 40, hy - 40]], P.body, 2);
     eyePair(c, hx, hy - 4, 12, 9, 5);
   };
@@ -650,12 +655,12 @@ const BossArt = (() => {
   // ================= NEW MINI BOSSES: related to their main boss, but their own creature =================
   // 2. THORN STALKER (Mantis family): a thin thorny stick-insect hunter, long spined legs, two long blades crossed in front of its face
   C.mThorn = (c, armour = true) => {
-    sec('legs', () => { for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const y = 34 + i * 22, p = [[120 + s * 8, y], [120 + s * (54 + i * 6), y - 26 + i * 6], [120 + s * (98 - i * 8), y + 10 + i * 12]]; line(c, p, P.limb, 2.5);
-      for (let t = 1; t < 4; t++) { const x = p[1][0] + (p[2][0] - p[1][0]) * t / 4, yy = p[1][1] + (p[2][1] - p[1][1]) * t / 4; line(c, [[x, yy], [x + s * 2, yy - 7]], P.limb, 1.5, 4); } } });
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) sec('leg.' + (s < 0 ? 'L' : 'R') + i, () => { const y = 34 + i * 22, p = [[120 + s * 8, y], [120 + s * (54 + i * 6), y - 26 + i * 6], [120 + s * (98 - i * 8), y + 10 + i * 12]]; line(c, p, P.limb, 2.5);
+      for (let t = 1; t < 4; t++) { const x = p[1][0] + (p[2][0] - p[1][0]) * t / 4, yy = p[1][1] + (p[2][1] - p[1][1]) * t / 4; line(c, [[x, yy], [x + s * 2, yy - 7]], P.limb, 1.5, 4); } });
     shell(c, [[120, 0], [128, 14], [126, 40], [130, 70], [126, 104], [114, 104], [110, 70], [114, 40], [112, 14]], 2.5);
     for (let y = 12; y < 100; y += 12) for (const s of [-1, 1]) poly(c, [[120 + s * 6, y], [120 + s * 16, y - 6], [120 + s * 7, y + 4]], P.body);
     const hy = 112;
-    for (const s of [-1, 1]) sec(s < 0 ? 'armL' : 'armR', () => { const b = [[120 + s * 10, hy - 6], [120 + s * 40, hy + 2], [120 - s * 30, hy + 52], [120 - s * 34, hy + 50], [120 + s * 30, hy + 8]]; line(c, [[120 + s * 8, hy - 8], [120 + s * 40, hy + 2]], P.limb, 5, 12); poly(c, b.slice(1), P.limbFill, P.limb, 2, 14);
+    for (const s of [-1, 1]) sec('blade.' + (s < 0 ? 'L' : 'R'), () => { const b = [[120 + s * 10, hy - 6], [120 + s * 40, hy + 2], [120 - s * 30, hy + 52], [120 - s * 34, hy + 50], [120 + s * 30, hy + 8]]; line(c, [[120 + s * 8, hy - 8], [120 + s * 40, hy + 2]], P.limb, 5, 12); poly(c, b.slice(1), P.limbFill, P.limb, 2, 14);
       for (let t = 1; t < 5; t++) { const x = 120 + s * 40 + (-s * 70) * t / 5, y = hy + 2 + 50 * t / 5; poly(c, [[x, y], [x + s * 4, y + 9], [x - s * 3, y + 4]], P.tooth); }
       line(c, [[120 + s * 4, hy - 4], [120 + s * 22, hy - 30], [120 + s * 34, hy - 30]], P.body, 1.5, 6); });
     shell(c, [[106, hy - 8], [134, hy - 8], [138, hy + 6], [126, hy + 24], [114, hy + 24], [102, hy + 6]]);
@@ -665,8 +670,8 @@ const BossArt = (() => {
   };
   // 4. NEST WARDEN (Wasp family): an armoured paper hive pod, stingers bristling out of its sides, a wasp face glaring from the opening
   C.mNest = (c, armour = true) => {
-    for (const s of [-1, 1]) sec(s < 0 ? 'stingL' : 'stingR', () => { for (let i = 0; i < 3; i++) { const y = 40 + i * 24; poly(c, [[120 + s * (52 - i * 2), y], [120 + s * (82 - i * 4), y + 8], [120 + s * (50 - i * 2), y + 10]], P.limbFill, P.limb, 2, 12); } });
-    sec('wings', () => { for (const s of [-1, 1]) wing(c, 120 + s * 26, 118, 120 + s * 92, 132, s, 16, 5); });
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) sec('sting.' + (s < 0 ? 'L' : 'R') + i, () => { const y = 40 + i * 24; poly(c, [[120 + s * (52 - i * 2), y], [120 + s * (82 - i * 4), y + 8], [120 + s * (50 - i * 2), y + 10]], P.limbFill, P.limb, 2, 12); });
+    for (const s of [-1, 1]) sec('wing.' + (s < 0 ? 'L' : 'R'), () => wing(c, 120 + s * 26, 118, 120 + s * 92, 132, s, 16, 5));
     shell(c, [[120, 2], [146, 14], [162, 44], [164, 80], [150, 108], [132, 122], [108, 122], [90, 108], [76, 80], [78, 44], [94, 14]]);
     for (let i = 0; i < 5; i++) path(c, () => { c.moveTo(82 + i * 1.5, 30 + i * 18); c.quadraticCurveTo(120, 42 + i * 18, 158 - i * 1.5, 30 + i * 18); }, null, P.vein, 2, 0);
     poly(c, [[120, 2], [118, -12], [124, -4]], P.body);
@@ -680,11 +685,11 @@ const BossArt = (() => {
   };
   // 5. STAG CRUSHER (Scarab family): a stag beetle with huge branching antler jaws that snap shut
   C.mStag = (c, armour = true) => {
-    sec('legs', () => { for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const p = [[120 + s * 30, 30 + i * 22], [120 + s * 64, 20 + i * 26], [120 + s * 76, 40 + i * 28]]; line(c, p, P.limb, 3.5); poly(c, [[p[1][0], p[1][1]], [p[1][0] + s * 3, p[1][1] - 10], [p[1][0] + s * 7, p[1][1] + 2]], P.limb); } });
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) sec('leg.' + (s < 0 ? 'L' : 'R') + i, () => { const p = [[120 + s * 30, 30 + i * 22], [120 + s * 64, 20 + i * 26], [120 + s * 76, 40 + i * 28]]; line(c, p, P.limb, 3.5); poly(c, [[p[1][0], p[1][1]], [p[1][0] + s * 3, p[1][1] - 10], [p[1][0] + s * 7, p[1][1] + 2]], P.limb); });
     shell(c, [[120, 0], [146, 10], [154, 44], [146, 78], [120, 86], [94, 78], [86, 44], [94, 10]], 3);
     line(c, [[120, 4], [120, 84]], P.vein, 2, 0);
     shell(c, [[90, 86], [150, 86], [160, 100], [146, 116], [94, 116], [80, 100]]);
-    for (const s of [-1, 1]) sec(s < 0 ? 'antL' : 'antR', () => {   // antler jaws
+    for (const s of [-1, 1]) sec('ant.' + (s < 0 ? 'L' : 'R'), () => {   // antler jaws
       const pts = [[120 + s * 20, 112], [120 + s * 44, 126], [120 + s * 58, 128], [120 + s * 50, 140], [120 + s * 40, 138], [120 + s * 30, 162], [120 + s * 6, 170], [120 + s * 22, 156], [120 + s * 28, 138]];
       poly(c, pts, P.limbFill, P.limb, 2.5, 16);
       for (let t = 0; t < 3; t++) poly(c, [[120 + s * (26 - t * 5), 146 + t * 6], [120 + s * (18 - t * 5), 150 + t * 6], [120 + s * (24 - t * 5), 152 + t * 6]], P.tooth);
@@ -695,13 +700,13 @@ const BossArt = (() => {
   };
   // 6. COIL SCORPION (Centipede family): segmented tail arched over its back, glowing stinger aimed down, crushing pincers
   C.mScorp = (c, armour = true) => {
-    sec('legs', () => { for (const s of [-1, 1]) for (let i = 0; i < 4; i++) line(c, [[120 + s * 22, 74 + i * 10], [120 + s * (56 + i * 3), 62 + i * 14], [120 + s * (66 + i * 2), 80 + i * 16]], P.limb, 2.5); });
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) sec('leg.' + (s < 0 ? 'L' : 'R') + i, () => line(c, [[120 + s * 22, 74 + i * 10], [120 + s * (56 + i * 3), 62 + i * 14], [120 + s * (66 + i * 2), 80 + i * 16]], P.limb, 2.5));
     const tail = [[120, 64], [120, 44], [126, 26], [140, 12], [160, 8], [176, 18], [178, 36], [166, 50]];
-    sec('tail', () => { tail.forEach(([x, y], i) => { shell(c, Array.from({ length: 6 }, (_, j) => [x + Math.cos(j * Math.PI / 3) * (13 - i * 0.7), y + Math.sin(j * Math.PI / 3) * (11 - i * 0.6)]), 2.2); glow(c, x, y, 6, P.core); dot(c, x, y, 1.8, '#fff');
+    sec('tail.0', () => { tail.forEach(([x, y], i) => { shell(c, Array.from({ length: 6 }, (_, j) => [x + Math.cos(j * Math.PI / 3) * (13 - i * 0.7), y + Math.sin(j * Math.PI / 3) * (11 - i * 0.6)]), 2.2); glow(c, x, y, 6, P.core); dot(c, x, y, 1.8, '#fff');
       poly(c, [[x, y - 8], [x + 3, y - 16], [x + 5, y - 7]], P.body); });
     path(c, () => { c.moveTo(160, 52); c.quadraticCurveTo(150, 70, 140, 74); c.lineTo(152, 60); c.closePath(); }, P.limbFill, P.limb, 2.5, 16); glow(c, 146, 68, 10, P.eye); });
     shell(c, [[94, 64], [146, 64], [154, 84], [146, 108], [120, 118], [94, 108], [86, 84]]);
-    for (const s of [-1, 1]) sec(s < 0 ? 'pinL' : 'pinR', () => {   // pincers
+    for (const s of [-1, 1]) sec('pin.' + (s < 0 ? 'L' : 'R'), () => {   // pincers
       line(c, [[120 + s * 22, 104], [120 + s * 46, 120], [120 + s * 44, 138]], P.limb, 6, 12);
       path(c, () => { c.moveTo(120 + s * 44, 132); c.quadraticCurveTo(120 + s * 64, 150, 120 + s * 42, 170); c.lineTo(120 + s * 40, 156); c.lineTo(120 + s * 30, 168); c.quadraticCurveTo(120 + s * 26, 146, 120 + s * 44, 132); }, P.limbFill, P.limb, 2.5, 14);
     });
@@ -713,14 +718,14 @@ const BossArt = (() => {
   // LEVEL 1 MINI: ABYSS JELLY (Manta family, deep-space sea creature): spiked bell, angry eyes, a fanged mouth underneath, barbed stinging tendrils
   C.mJelly = (c, armour = true, big = false) => {
     const NT = big ? 9 : 7;
-    for (let i = 0; i < NT; i++) sec(big ? (i < 4 ? 'tenL' : i > 4 ? 'tenR' : 'tenM') : null, () => {   // barbed stinging tendrils
+    for (let i = 0; i < NT; i++) sec(big ? 'ten.' + i : null, () => {   // barbed stinging tendrils
       const x0 = big ? 62 + i * 14.5 : 70 + i * 16.7, sw = (i % 2 ? 1 : -1) * 4, pts = [[x0, 84]];
       for (let j = 1; j <= 5; j++) pts.push([x0 + (x0 - 120) * j * 0.04 + (j % 2 ? sw : -sw), 84 + j * 17]);
       line(c, pts, i % 2 ? P.limb : P.body, 2.5, 10);
       for (let j = 2; j <= 5; j += 1) { const [x, y] = pts[j]; poly(c, [[x, y], [x + (j % 2 ? 7 : -7), y - 6], [x + (j % 2 ? 2 : -2), y + 2]], P.limb); }
       const [tx, ty] = pts[5]; poly(c, [[tx - 4, ty], [tx + 4, ty], [tx, ty + 12]], P.limb); glow(c, tx, ty + 6, 6, P.eye);
     });
-    for (const s of [-1, 1]) sec(big ? 'tenM' : null, () => path(c, () => { c.moveTo(120 + s * 24, 80); c.quadraticCurveTo(120 + s * 30, 120, 120 + s * 12, 150); c.quadraticCurveTo(120 + s * 20, 116, 120 + s * 12, 82); }, P.wingFill, P.wing, 2, 10));   // frilled mouth arms
+    for (const s of [-1, 1]) sec(big ? 'marm.' + (s < 0 ? 'L' : 'R') : null, () => path(c, () => { c.moveTo(120 + s * 24, 80); c.quadraticCurveTo(120 + s * 30, 120, 120 + s * 12, 150); c.quadraticCurveTo(120 + s * 20, 116, 120 + s * 12, 82); }, P.wingFill, P.wing, 2, 10));   // frilled mouth arms
     // the bell: a dome with a spiked rim and ridges
     const rim = []; for (let i = 0; i <= 12; i++) { const x = 56 + i * (128 / 12); rim.push([x, i % 2 ? 92 : 82]); }
     path(c, () => { c.moveTo(56, 82); c.bezierCurveTo(56, 10, 184, 10, 184, 82); rim.slice().reverse().forEach(([x, y]) => c.lineTo(x, y)); c.closePath(); }, grad(c, 18, 92, P.fillA, P.fillB), P.body, 3, 18);
@@ -736,7 +741,7 @@ const BossArt = (() => {
   C.jellyMain = (c, armour = true) => { c.save(); c.translate(120, 0); c.scale(1.5, 1.5); c.translate(-120, -6); C.mJelly(c, armour, true); c.restore(); };
   // LEVEL 6 MINI: HIVE GUARD (Broodmother family): her soldier. Huge armoured head, giant crushing mandibles, thin waist, glowing egg-filled abdomen behind
   C.mGuard = (c, armour = true) => {
-    sec('legs', () => { for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const y = 58 + i * 10, p = [[120 + s * 14, y], [120 + s * (52 + i * 6), y - 20 + i * 14], [120 + s * (70 + i * 4), y + 6 + i * 18]]; line(c, p, P.limb, 3); poly(c, [[p[1][0], p[1][1]], [p[1][0] + s * 3, p[1][1] - 10], [p[1][0] + s * 7, p[1][1] + 1]], P.limb); } });
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) sec('leg.' + (s < 0 ? 'L' : 'R') + i, () => { const y = 58 + i * 10, p = [[120 + s * 14, y], [120 + s * (52 + i * 6), y - 20 + i * 14], [120 + s * (70 + i * 4), y + 6 + i * 18]]; line(c, p, P.limb, 3); poly(c, [[p[1][0], p[1][1]], [p[1][0] + s * 3, p[1][1] - 10], [p[1][0] + s * 7, p[1][1] + 1]], P.limb); });
     shell(c, [[120, 0], [146, 10], [154, 32], [142, 50], [98, 50], [86, 32], [94, 10]], 2.5);   // abdomen
     for (const [x, y] of [[106, 20], [120, 14], [134, 20], [112, 34], [128, 34]]) { glow(c, x, y, 9, P.core); path(c, ell(c, x, y, 5, 6), `rgba(${P.core},0.35)`, `rgb(${P.core})`, 1.2, 6); }   // eggs glowing through
     shell(c, [[110, 50], [130, 50], [126, 60], [114, 60]], 2);   // waist
@@ -747,7 +752,7 @@ const BossArt = (() => {
     for (const s of [-1, 1]) {
       line(c, [[120 + s * 10, hy], [120 + s * 26, hy - 22], [120 + s * 44, hy - 26]], P.body, 1.5, 6);   // antennae
       poly(c, [[120 + s * 28, hy + 2], [120 + s * 46, hy - 12], [120 + s * 40, hy + 6]], P.fillA, P.body, 2, 10);   // brow horns
-      sec(s < 0 ? 'jawL' : 'jawR', () => { path(c, () => { c.moveTo(120 + s * 22, hy + 42); c.quadraticCurveTo(120 + s * 66, hy + 70, 120 + s * 4, hy + 100); c.lineTo(120 + s * 14, hy + 84); c.quadraticCurveTo(120 + s * 40, hy + 66, 120 + s * 14, hy + 48); c.closePath(); }, P.limbFill, P.limb, 2.5, 16);   // giant crushing mandibles
+      sec('jaw.' + (s < 0 ? 'L' : 'R'), () => { path(c, () => { c.moveTo(120 + s * 22, hy + 42); c.quadraticCurveTo(120 + s * 66, hy + 70, 120 + s * 4, hy + 100); c.lineTo(120 + s * 14, hy + 84); c.quadraticCurveTo(120 + s * 40, hy + 66, 120 + s * 14, hy + 48); c.closePath(); }, P.limbFill, P.limb, 2.5, 16);   // giant crushing mandibles
       for (let t = 0; t < 4; t++) { const yy = hy + 56 + t * 8, xx = 120 + s * (22 - t * 2); poly(c, [[xx, yy], [xx - s * 9, yy + 3], [xx, yy + 5]], P.tooth); } });
     }
     line(c, [[120, hy + 4], [120, hy + 40]], P.vein, 2, 0);
@@ -775,8 +780,12 @@ const BossArt = (() => {
   };
 
   // ---- for the game: draw one layer of a creature. layer: 'body' (no armour, no breakable parts), 'armour', 'cracks', or a part name
-  C.PARTS = { brood: ['jawL', 'jawR'], mantis: ['armL', 'armR', 'wings'], wasp: ['wingL', 'wingR', 'jaws'], scarab: ['legL', 'legR', 'horn'], centipede: ['segL', 'segR', 'fangs'], jellyMain: ['tenL', 'tenR', 'tenM'],
-    manta: ['gillL', 'gillR', 'mouth', 'whip'], mThorn: ['armL', 'armR', 'legs'], mNest: ['stingL', 'stingR', 'wings'], mStag: ['antL', 'antR', 'legs'], mScorp: ['pinL', 'pinR', 'tail', 'legs'], mGuard: ['jawL', 'jawR', 'legs'] };
+  // the names of a creature's breakable parts, found by running its drawing with nothing drawn
+  C.partNames = (fn, mini) => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 2;
+    REC = new Set(); P = PAL.blue; PART = '-'; C[fn](cv.getContext('2d'), true, mini); PART = null;
+    const r = [...REC]; REC = null; return r;
+  };
   C.layer = (c, fn, pal, mini, layer) => {
     P = PAL[pal]; PART = 'body'; ONLY = false; SEC = null;
     if (layer === 'armour') ONLY = true;
@@ -804,19 +813,16 @@ function bossDef(level, mini = false) {
     name: (elite ? 'Elite ' : '') + (mini ? b.miniName : b.name) };
 }
 // breakable parts: which existing attack each one uses, and what the popup says when it is shot off
+// Every leg, wing, tentacle and jaw is its own part, named 'kind.which' (e.g. 'leg.L2', 'ten.4').
+// Per kind of part: which existing attack it uses, and what the popup says when it is shot off.
 const BOSS_PARTS = {
-  legL: ['bwing', 'LEG SNAPPED'], legR: ['bwing', 'LEG SNAPPED'], horn: ['bjaw', 'HORN CRACKED'],
-  segL: ['bwing', 'SEGMENTS BLOWN'], segR: ['bwing', 'SEGMENTS BLOWN'], fangs: ['bjaw', 'FANGS CRACKED'],
-  tenL: ['bwing', 'TENDRILS SEVERED'], tenR: ['bwing', 'TENDRILS SEVERED'], tenM: ['bpod', 'MOUTH ARMS TORN'],
-  wingL: ['bwing', 'WING SHEARED'], wingR: ['bwing', 'WING SHEARED'], jaws: ['bjaw', 'MANDIBLES CRACKED'],
-  armL: ['bwing', 'BLADE ARM SEVERED'], armR: ['bwing', 'BLADE ARM SEVERED'], wings: ['bpod', 'WINGS SHREDDED'],
-  jawL: ['bjaw', 'MANDIBLE CRACKED'], jawR: ['bjaw', 'MANDIBLE CRACKED'],
-  gillL: ['bwing', 'GILLS TORN'], gillR: ['bwing', 'GILLS TORN'], mouth: ['bjaw', 'JAWS CRACKED'], whip: ['bpod', 'TAIL WHIP SNAPPED'],
-  legs: ['bpod', 'LEGS SNAPPED'], stingL: ['bwing', 'STINGERS SNAPPED'], stingR: ['bwing', 'STINGERS SNAPPED'],
-  antL: ['bjaw', 'ANTLER JAW SNAPPED'], antR: ['bjaw', 'ANTLER JAW SNAPPED'], pinL: ['bwing', 'PINCER CRUSHED'], pinR: ['bwing', 'PINCER CRUSHED'], tail: ['bpod', 'STINGER TAIL SEVERED'],
+  jaw: ['bjaw', 'MANDIBLE CRACKED'], wing: ['bwing', 'WING SHEARED'], blade: ['bwing', 'BLADE ARM SEVERED'], leg: ['bwing', 'LEG SNAPPED'],
+  horn: ['bjaw', 'HORN CRACKED'], seg: ['bpod', 'SEGMENT BLOWN'], fang: ['bjaw', 'FANG CRACKED'], ten: ['bwing', 'TENTACLE SEVERED'],
+  marm: ['bpod', 'MOUTH ARM TORN'], gill: ['bwing', 'GILLS TORN'], mouth: ['bjaw', 'JAWS CRACKED'], whip: ['bpod', 'TAIL WHIP SNAPPED'],
+  sting: ['bwing', 'STINGER SNAPPED'], ant: ['bjaw', 'ANTLER JAW SNAPPED'], pin: ['bwing', 'PINCER CRUSHED'], tail: ['bpod', 'STINGER TAIL SEVERED'],
 };
-// parts drawn behind the body (wings, legs, tails, tendrils); the rest sit on top
-const BOSS_BEHIND = ['tail', 'legs', 'legL', 'legR', 'wings', 'wingL', 'wingR', 'stingL', 'stingR', 'tenL', 'tenR', 'tenM', 'whip'];
+// parts drawn behind the body (wings, legs, tails, tentacles); the rest sit on top
+const BOSS_BEHIND = ['tail', 'leg', 'wing', 'sting', 'ten', 'marm', 'whip'];
 // Draws a boss's layers into textures (once per level). Every layer shares the body's anchor point,
 // so they line up when placed at the same spot. Parts get their own small textures and offsets.
 const BOSS_TEX = {};
@@ -852,11 +858,11 @@ function bossTextures(scene, def) {
     halfW: (bb.x1 - bb.x0) / 2, top: cy - U.y0, bottom: U.y1 - cy, rx: (bb.x1 - bb.x0) * 0.34, ry: (bb.y1 - bb.y0) * 0.3, parts: [] };
   const [kx, ky] = BossArt.core(def.fn, def.artMini); T.core = [80 * k + kx * k - cx, 90 * k + ky * k - cy];
   let wide = T.halfW;
-  (BossArt.PARTS[def.fn] || []).forEach(name => {
+  BossArt.partNames(def.fn, def.artMini).forEach(name => {
     const cv = draw(name), b = box(cv); if (!b) return;
     crop(`${id}_${name}`, cv, b);
-    const px = (b.x0 + b.x1) / 2, py = (b.y0 + b.y1) / 2, [kind, label] = BOSS_PARTS[name] || ['bpod', 'PART BROKEN'];
-    T.parts.push({ name, key: `${id}_${name}`, kind, label, behind: BOSS_BEHIND.includes(name), ox: px - cx, oy: py - cy, rx: Math.max(14, (b.x1 - b.x0) * 0.36), ry: Math.max(14, (b.y1 - b.y0) * 0.36) });
+    const base = name.split('.')[0], px = (b.x0 + b.x1) / 2, py = (b.y0 + b.y1) / 2, [kind, label] = BOSS_PARTS[base] || ['bpod', 'PART BROKEN'];
+    T.parts.push({ name, base, key: `${id}_${name}`, kind, label, behind: BOSS_BEHIND.includes(base), ox: px - cx, oy: py - cy, rx: Math.max(14, (b.x1 - b.x0) * 0.36), ry: Math.max(14, (b.y1 - b.y0) * 0.36) });
     wide = Math.max(wide, Math.abs(px - cx) + (b.x1 - b.x0) / 2); T.top = Math.max(T.top, cy - b.y0); T.bottom = Math.max(T.bottom, b.y1 - cy);
   });
   T.wide = wide;
@@ -2477,7 +2483,7 @@ class Game extends Phaser.Scene {
     this.levelWave0 = this.wave;                                    // the level's first wave (for the easing and the calm start)
     const song = makeSong(this.level);
     this.spawnQ = []; this.mus = null; this.levelSong = song; this.miniDone = false;
-    freeBossTextures(this, this.level); bossTextures(this, bossDef(this.level, true)); bossTextures(this, bossDef(this.level));   // draw this level's bosses now, not mid-fight
+    freeBossTextures(this, this.level); bossTextures(this, bossDef(this.level, true));   // draw the mini boss now, not mid-fight (the main boss is drawn after the mini boss falls)
     Mus.start(song).then(() => { if (Mus.song === song) Snd.play('wave', Mus.T0); });
     this.banner('LEVEL ' + this.level, `${song.name}  ·  ${song.style}  ·  ${song.bpm} BPM`, '#ffd166');
     this.setBackdrop(this.level);
@@ -2886,7 +2892,7 @@ class Game extends Phaser.Scene {
     this.missSide = -(this.missSide || 1);
     for (let i = 0; i < n; i++) {
       const s = n === 2 ? (i ? 1 : -1) : this.missSide;
-      const m = this.shot(p.x + s * 20, p.y + 6, s * 0.9, 300, 'missile', 3, false);
+      const m = this.shot(p.x + s * 20, p.y + 6, s * 0.9, 300, 'missile', SEEKER_DAMAGE, false);
       if (m) { m.hw = 6; m.hh = 9; }
     }
     Snd.play('missile');
@@ -2955,17 +2961,20 @@ class Game extends Phaser.Scene {
     const hp = Math.round((260 + this.level * 110) * bk * mk), armor = Math.round((300 + this.level * 120) * bk * mk);
     e.crackImg = this.add.image(e.x, e.y, T.cracks).setOrigin(ox, oy).setDepth(11.3).setVisible(false);
     e.armorImg = this.add.image(e.x, e.y, T.armour).setOrigin(ox, oy).setDepth(11.5);
+    e.armGlow = this.add.image(e.x, e.y, T.armour).setOrigin(ox, oy).setDepth(11.55).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);   // glows brighter as the armour weakens
     e.coreGlow = this.add.image(e.x, e.y, 'spark').setDepth(11.4).setBlendMode(Phaser.BlendModes.ADD).setTint(def.pal === 'red' ? 0xff4d6d : 0xff5fd2).setScale(0).setAlpha(0);
-    Object.assign(e, { armor, maxArmor: armor, extras: [e.armorImg, e.crackImg, e.coreGlow] });
+    Object.assign(e, { armor, maxArmor: armor, extras: [e.armorImg, e.armGlow, e.crackImg, e.coreGlow] });
     const restY = mini ? Math.max(360, 150 + T.top) : Math.max(210, 168 + T.top);
     Object.assign(e, { kind: 'boss', mini, def, T, restY, core: T.core, hp, maxHp: hp, rx: T.rx, ry: T.ry, t: 0, flash: -1, state: 'bossIn', phase: 1, a: 2, b: 3, c: 3, ang: 0, spin: 0, lt: 3.5, lp: 1 });
     e.ampW = Phaser.Math.Clamp(W / 2 - T.wide - 6, 24, 150); e.amp = Phaser.Math.Clamp(W / 2 - T.halfW - 10, 40, 150);   // sway: narrower while the side parts are on
     this.enemies.push(e); this.boss = e;
     // legs, wings, jaws, tendrils... can be shot off; each has its own attack
     const k = (1 + (this.level - 1) * 0.35) * bk * (mini ? 0.6 : 1); e.parts = []; e.rage = 0; e.armStep = 5;
+    const groups = {}; T.parts.forEach(P => { groups[P.base] = (groups[P.base] || 0) + 1; });
     T.parts.forEach(P => {
+      const n = groups[P.base], share = Phaser.Math.Clamp(2 / n, 0.35, 1), fireMul = Math.max(1, n / 2);   // many small parts: each is weaker and fires less, so the group adds up to about two big ones
       const S = ENEMY[P.kind], q = this.add.image(e.x + P.ox, e.y + P.oy, P.key).setDepth(P.behind ? 10.9 : 12);
-      Object.assign(q, { kind: P.kind, label: P.label, hp: S.hp * k, rx: P.rx, ry: P.ry, t: 0, flash: -1, state: 'part', ox: P.ox, oy: P.oy, host: e, fireT: S.fire * (0.6 + Math.random() * 0.6) });
+      Object.assign(q, { kind: P.kind, label: P.label, fireMul, hp: S.hp * k * share, rx: P.rx, ry: P.ry, t: 0, flash: -1, state: 'part', ox: P.ox, oy: P.oy, host: e, fireT: S.fire * fireMul * (0.6 + Math.random() * 0.6) });
       this.enemies.push(q); e.parts.push(q);
     });
   }
@@ -2998,7 +3007,7 @@ class Game extends Phaser.Scene {
   updateBoss(e, dt) {
     const ry = e.restY;
     if (e.state === 'bossIn') {                                     // flies in and fights as soon as it arrives; it can be hit straight away
-      e.y += (ry - e.y) * Math.min(1, dt * 1.8); e.armorImg.setPosition(e.x, e.y); e.crackImg.setPosition(e.x, e.y);
+      e.y += (ry - e.y) * Math.min(1, dt * 1.8); e.armorImg.setPosition(e.x, e.y); e.armGlow.setPosition(e.x, e.y); e.crackImg.setPosition(e.x, e.y);
       if (Math.abs(e.y - ry) < 4) { e.state = 'boss'; e.t = 0; this.startPhase(e, 1); }
       return;
     }
@@ -3011,6 +3020,7 @@ class Game extends Phaser.Scene {
     e.x = W / 2 + Math.sin(e.t * (e.mini ? 0.75 : 0.55)) * amp; e.y = ry + Math.sin(e.t * 1.1) * (e.mini ? 14 : 18) + dy;
     if (e.jolt > 0) { e.jolt -= dt; const j = e.jolt / 0.12; e.x += rand(-2.5, 2.5) * j; e.y += rand(-2.5, 2.5) * j - 2 * j; }   // shudders under fire (its parts follow)
     e.armorImg.setPosition(e.x, e.y); e.crackImg.setPosition(e.x, e.y);
+    if (e.armor > 0) { const w = 1 - e.armor / e.maxArmor; e.armGlow.setPosition(e.x, e.y).setAlpha(Math.min(1, w * 1.15) * (0.7 + 0.3 * Math.sin(this.t * (5 + 12 * w)))).setTint(w > 0.6 ? 0xffc8a0 : 0xffffff); }   // brighter and faster pulsing as it weakens
     if (e.armor <= 0) e.coreGlow.setPosition(e.x + e.core[0], e.y + e.core[1]).setScale((e.mini ? 2.4 : 3.2) + Math.sin(this.t * 9) * 0.6).setAlpha(0.85);
     const ph = e.armor > 0 ? 1 : e.mini || e.hp / e.maxHp > 0.5 ? 2 : 3;
     if (ph !== e.phase) {
@@ -3076,7 +3086,7 @@ class Game extends Phaser.Scene {
     if (Snd.ctx && Snd.gap('plate', 0.1)) Snd.hit('clave', Snd.ctx.currentTime, 0.25, Snd.fx, 1.1);
   }
   armorBreak(e) {
-    e.armor = 0; e.armorImg.setVisible(false); if (e.crackImg) e.crackImg.setVisible(true);
+    e.armor = 0; e.armorImg.setVisible(false); if (e.armGlow) e.armGlow.setVisible(false); if (e.crackImg) e.crackImg.setVisible(true);
     for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; this.explode(e.x + Math.cos(a) * 50, e.y + Math.sin(a) * 30, 0xc8d4ff, 14); }
     this.shock(e.x, e.y, 0xc8d4ff, 3); this.cameras.main.shake(500, 0.016); this.flash(0.5); this.hitStop = 0.08;
     Snd.play('bigboom', Mus.on ? Mus.nextGrid() : 0);
@@ -3103,9 +3113,9 @@ class Game extends Phaser.Scene {
     if (e.kind === 'boss' && e.armor > 0) {                          // shots chip the armour first; the core is untouchable
       e.armor -= d;
       const af = Math.max(0, e.armor / e.maxArmor);                 // full armour, then cracking below half, then gone
-      if (af < 0.5 && e.T && e.armorImg.texture.key !== e.T.crack) e.armorImg.setTexture(e.T.crack);
+      if (af < 0.5 && e.T && e.armorImg.texture.key !== e.T.crack) { e.armorImg.setTexture(e.T.crack); e.armGlow.setTexture(e.T.crack); }
       const stp = Math.ceil(af * 5); if (e.T && stp < e.armStep && af > 0) { e.armStep = stp; this.plateBurst(e); }   // every fifth of the armour, plates break off
-      e.armorImg.setAlpha(0.55 + 0.45 * af).setTint(af < 0.25 ? 0xffb0b0 : 0xffffff);
+      e.armorImg.setTint(af < 0.25 ? 0xffd0d0 : 0xffffff);
       this.hitFx.explode(1, x, y); if (Snd.ctx && Snd.gap('armor', 0.07)) Snd.hit('clave', Snd.ctx.currentTime, 0.12, Snd.fx, 1.6);
       if (e.armor <= 0) this.armorBreak(e);
       return;
@@ -3130,6 +3140,7 @@ class Game extends Phaser.Scene {
       for (let i = 0; i < 25; i++) this.drop(bx + rand(-50, 50), by + rand(-25, 25), 'gem');
       ['P', 'H', 'P', 'B'].forEach((k, i) => this.drop(bx - 75 + i * 50, by, k));
       if (this.levelSong) Mus.start(this.levelSong, 32);            // back to the level track, at the breakdown
+      this.time.delayedCall(400, () => bossTextures(this, bossDef(this.level)));   // draw the main boss while the explosions cover the pause
       this.time.delayedCall(2600, () => this.nextWave());
       return;
     }
@@ -3392,7 +3403,7 @@ class Game extends Phaser.Scene {
     }
 
     // ---- enemies
-    const wf = this.waveF * this.ease().fire, dtR = dt, calm = this.calmStart();
+    const wf = this.waveF * this.ease().fire * (1 + (this.level - 1) * LEVEL_FIRE_UP), dtR = dt, calm = this.calmStart();
     for (const e of this.enemies) {
       if (e.dead) continue;
       const dt = e.slowT > 0 ? dtR * (e.kind === 'boss' || e.host ? 0.75 : 0.5) : dtR;   // honey-slowed enemies move and fire slower
@@ -3432,7 +3443,7 @@ class Game extends Phaser.Scene {
           if (hb.state === 'boss' && !this.dead) {
             e.fireT -= dt;
             if (e.fireT <= 0) {
-              e.fireT = ENEMY[e.kind].fire * rand(0.85, 1.15) * (hb.mini ? 1.6 : 1);   // a mini boss's parts fire less often
+              e.fireT = ENEMY[e.kind].fire * rand(0.85, 1.15) * (hb.mini ? 1.6 : 1) * (e.fireMul || 1);   // a mini boss's parts fire less often
               this.bossFire = true;
               if (e.kind === 'bwing') { this.fan(e.x, e.y + 10, 3, 0.45, 230, 'orbY'); Snd.play('splitFire'); }
               else if (e.kind === 'bjaw') { const a = this.aim(e.x, e.y); for (let i = 0; i < 3; i++) this.time.delayedCall(i * 90, () => { if (!e.dead) { this.bossFire = true; this.eShot(e.x, e.y + 14, a, 330, 'needle'); this.bossFire = false; } }); Snd.play('snipe'); }

@@ -185,6 +185,10 @@ Done so far:
   - How to Play: "THE BROODMOTHER" page is now "BOSSES".
   - Test switch `TEST_BOSSES = 1` adds MINI BOSS, MAIN BOSS and NEXT LEVEL buttons to the pause menu. Must be 0 before deploying.
 
+- **Every limb is its own part (3 Dec 2026, on `dev`):** each leg, wing, tentacle, blade arm, mandible, fang, stinger and tail segment is shot off on its own (e.g. the Abyss Jelly has 9 tentacles and 2 mouth arms; the Centipede Wyrm 6 end segments, 4 leg pairs and 2 fangs). Part names are `kind.which` (e.g. `leg.L2`) and are found by running the drawing code (`BossArt.partNames`). To keep the fight fair, a group of many small parts shares out the strength and fire rate of about two big ones. The main boss's textures are drawn after the mini boss falls, to avoid a pause at level start.
+- **Armour glow (3 Dec 2026, on `dev`):** the armour no longer fades as it weakens; a glowing copy on top gets brighter and pulses faster, turning warm near the end, until it is blasted off.
+- **Seeker Pods 40% weaker (3 Dec 2026, on `dev`):** each homing missile does 1.8 damage instead of 3 (`SEEKER_DAMAGE`).
+- **Enemies fire more often each level (3 Dec 2026, on `dev`):** on top of the existing 10% rise per wave, swarm enemies fire 4% more often per level (`LEVEL_FIRE_UP`), so level 12 fires 44% more often than level 1.
 - **No wasted pickups (3 Dec 2026, on `dev`):** an H (shield) dropped while your shield is up, or a B while you hold 5 bombs, drops as a P instead. A P dropped at max power becomes a gold crystal worth 1,000 points (new `gemGold` texture). If the situation changes while a pickup is falling (say you gain a shield before reaching an H), collecting it counts as a P.
 
 Still to do for 1.0: app packaging (Capacitor), haptics, Android back button, safe-area check on notched phones, icons, screenshots and store listings.
