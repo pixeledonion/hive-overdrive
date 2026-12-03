@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Leaderboard Admin</title>
+<!-- Private admin page for the world leaderboard: published at /admin on the Netlify site (see tools/build-web.js).
+     It only works with the LB_ADMIN_KEY password; without it the server refuses every delete. The key is kept
+     in this browser tab only (sessionStorage) and is forgotten when the tab is closed. -->
+<style>
+  :root { --bg: #07051a; --panel: #120d33; --line: #2a2166; --text: #ece8ff; --dim: #a49dcc; --gold: #ffc21a; --cyan: #5ff2ff; --red: #ff4d6d; --mint: #a8ffe0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { color: var(--gold); font-size: 24px; margin: 0 0 4px; }
+  p.note { color: var(--dim); font-size: 14px; margin: 0 0 18px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  input { flex: 1; min-width: 200px; padding: 12px; font-size: 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+  button { padding: 12px 16px; font-size: 16px; font-weight: 600; border-radius: 8px; border: 2px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
+  button.on { border-color: currentColor; }
+  #tabs button { flex: 1; }
+  #tabs .easy { color: var(--cyan); } #tabs .hard { color: var(--red); }
+  #msg { min-height: 22px; margin: 12px 0; color: var(--dim); }
+  #msg.ok { color: var(--mint); } #msg.bad { color: var(--red); }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 15px; }
+  th { text-align: left; color: var(--dim); font-size: 12px; font-weight: 600; padding: 6px 4px; border-bottom: 2px solid var(--line); }
+  td { padding: 8px 4px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td small { color: var(--dim); }
+  button.del { padding: 6px 10px; font-size: 14px; color: var(--red); border-color: var(--red); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Leaderboard Admin</h1>
+  <p class="note">Hive Overdrive world leaderboard. Enter your admin key (LB_ADMIN_KEY) to remove scores. The key stays in this tab only.</p>
+  <form id="keyForm" class="row" autocomplete="off">
+    <input id="key" type="password" placeholder="Admin key" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button type="submit">Unlock</button>
+  </form>
+  <div id="msg"></div>
+  <div id="tabs" class="row" hidden>
+    <button class="easy on" data-d="easy">EASY</button>
+    <button class="hard" data-d="normal">HARD</button>
+  </div>
+  <div id="list" hidden></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const say = (t, cls = '') => { $('msg').textContent = t; $('msg').className = cls; };
+let key = '', diff = 'easy';
+try { key = sessionStorage.getItem('lbAdminKey') || ''; } catch (e) {}
+
+async function api(method, path) {
+  const opt = { method, cache: 'no-store', headers: {} };
+  if (method === 'DELETE') opt.headers['x-admin-key'] = key;
+  const r = await fetch(path, opt);
+  const j = await r.json().catch(() => ({}));
+  return { status: r.status, body: j };
+}
+// a delete of an id that does not exist: the server says removed:false with the right key, 403 with a wrong one
+async function unlock(k) {
+  key = k.trim(); say('Checking key...');
+  const r = await api('DELETE', '/api/scores?id=key-check-only').catch(() => ({ status: 0 }));
+  if (r.status === 200) {
+    try { sessionStorage.setItem('lbAdminKey', key); } catch (e) {}
+    $('keyForm').hidden = true; $('tabs').hidden = false; say('Unlocked.', 'ok'); load();
+  } else {
+    key = ''; try { sessionStorage.removeItem('lbAdminKey'); } catch (e) {}
+    say(r.status === 403 ? 'That key was not accepted.' : "Couldn't reach the server. Check your connection.", 'bad');
+  }
+}
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+async function load() {
+  $('list').hidden = false; $('list').innerHTML = '<p class="note">Loading...</p>';
+  const r = await api('GET', '/api/scores?diff=' + diff).catch(() => null);
+  if (!r || r.status !== 200) { $('list').innerHTML = '<p class="note">Couldn\'t load the scores.</p>'; return; }
+  const list = r.body.entries || [];
+  if (!list.length) { $('list').innerHTML = '<p class="note">No scores on this board.</p>'; return; }
+  $('list').innerHTML = '<table><tr><th>#</th><th>NAME</th><th style="text-align:right">SCORE</th><th>SHIP / LV</th><th></th></tr>' +
+    list.map((e, i) => `<tr><td>${i + 1}</td><td><b>${esc(e.i)}</b> <small>${esc(e.c || '')}</small></td><td class="num">${Number(e.s).toLocaleString()}</td>` +
+      `<td><small>${esc(e.sh)} · ${esc(e.lv)}<br>${new Date(e.t).toLocaleDateString()}</small></td>` +
+      `<td><button class="del" data-id="${esc(e.id)}" data-what="${esc(e.i)} ${Number(e.s).toLocaleString()}">Delete</button></td></tr>`).join('') + '</table>';
+}
+$('keyForm').addEventListener('submit', ev => { ev.preventDefault(); if ($('key').value.trim()) unlock($('key').value); });
+$('tabs').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  diff = b.dataset.d; [...$('tabs').children].forEach(x => x.classList.toggle('on', x === b)); load();
+});
+$('list').addEventListener('click', async ev => {
+  const b = ev.target.closest('button.del'); if (!b) return;
+  if (!confirm('Delete ' + b.dataset.what + ' from the leaderboard? This cannot be undone.')) return;
+  b.disabled = true;
+  const r = await api('DELETE', '/api/scores?id=' + encodeURIComponent(b.dataset.id)).catch(() => ({ status: 0 }));
+  if (r.status === 200 && r.body.removed) { say('Deleted ' + b.dataset.what + '.', 'ok'); load(); }
+  else { b.disabled = false; say(r.status === 403 ? 'The key was refused. Reload the page and unlock again.' : r.status === 200 ? 'That score was already gone.' : 'Delete failed. Try again.', 'bad'); if (r.status === 200) load(); }
+});
+if (key) unlock(key);
+</script>
+</body>
+</html>

@@ -51,4 +51,5 @@ fs.writeFileSync(path.join(dist, 'manifest.json'), JSON.stringify({
   icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png' }],
 }, null, 2));
 fs.writeFileSync(path.join(dist, 'index.html'), page);
+fs.copyFileSync(path.join(root, 'web', 'admin.html'), path.join(dist, 'admin.html'));   // the private leaderboard admin page, at /admin
 console.log(`dist/index.html: game code ${game[1].length} -> ${out.length} bytes, ${process.env.UNLOCKED ? 'no domain lock' : 'locked to ' + DOMAINS.join(', ')}`);
