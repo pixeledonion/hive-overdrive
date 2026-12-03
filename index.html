@@ -155,7 +155,7 @@ const POLLEN_SHARDS = [6, 8, 10, 13, 16, 19, 22, 26];   // test: weapon capsules
 // the three ships: each starts with its own weapon, can power that weapon to level 8 (others stop at 5),
 // and has its own shop ability
 const SHIPS = [
-  { id: 'hornet',    name: 'HORNET',    weapon: 'spread', col: '#ff5a26', blurb: 'Swept-wing striker built for wide coverage', sub: 'SEEKER PODS',   subDesc: 'Homing missiles hunt targets',              subHud: 'SEEKERS' },
+  { id: 'hornet',    name: 'HORNET',    weapon: 'spread', col: '#ff5a26', blurb: 'Swept-wing striker built for wide coverage', sub: 'SEEKER PODS',   subDesc: 'Starts armed: homing missiles hunt targets',              subHud: 'SEEKERS' },
   { id: 'dragonfly', name: 'DRAGONFLY', weapon: 'laser',  col: '#5ff2ff', blurb: 'Long-range lancer that cuts through lines',  sub: 'HOMING LASERS', subDesc: 'Laser darts curve onto targets',            subHud: 'HOMING LASERS' },
   { id: 'bumble',    name: 'BUMBLE',    weapon: 'pollen', col: '#ffc93a', blurb: 'Heavy bruiser that blows swarms apart',       sub: 'HONEY TRACKERS', subDesc: 'Sticky blobs that home in and slow enemies', subHud: 'HONEY TRACKERS' },
   { id: 'nightwasp', name: 'NIGHTWASP', weapon: 'spread', col: '#ff2340', blurb: 'Secret prototype: every weapon at full blast', sub: 'FULL ARSENAL', subDesc: 'Seekers, homing lasers and honey trackers', subHud: 'ARSENAL', secret: true, allMax: true },
@@ -2508,6 +2508,7 @@ class Game extends Phaser.Scene {
     this.target = { x: W / 2, y: H - 220 }; this.vel = { x: 0, y: 0 };
     this.thrust.start();
     if (!resume && TEST_BUMBLE_HONEY && this.ship.id === 'bumble') this.up.missile = TEST_BUMBLE_HONEY;   // temporary play test
+    if (!resume && this.ship.id === 'hornet') this.up.missile = Math.max(this.up.missile, 1);   // ship balance: the Hornet starts with Seeker Pods level 1 (its single bolt has the weakest start)
     if (resume) return;
     this.runToken = null; if (LB.ok()) LB.ticket(this.level, 0).then(t => { this.runToken = t; });   // a signed run ticket for posting a score later
     this.startLevel(); this.firstHints();
