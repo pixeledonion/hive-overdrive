@@ -175,6 +175,14 @@ Done so far:
 
 - **Focus boosts homing:** while in focus, the ship's homing ability (Seeker Pods, Homing Lasers, Honey Trackers) fires 50% faster (`FOCUS_ABILITY_BOOST`). Chosen over "homing only in focus", which would switch homing off while dodging, when it helps most.
 
+- **Creature bosses and mini bosses (3 Dec 2026, on `dev`, in testing):** the Broodmother-only boss is replaced by six creature bosses, each with a related mini boss halfway through the level. Line-up (mini → main): 1 Stag Crusher → Scarab Colossus, 2 Coil Scorpion → Centipede Wyrm, 3 Void Manta → Abyss Jelly, 4 Nest Warden → Wasp Empress, 5 Thorn Stalker → Mantis Regent, 6 Hive Guard → Broodmother. Levels 7-12 bring the same six back as red/pink "Elite" versions (levels 1-6 are blue). Designs were chosen from concept sheets: meaner faces (slit eyes, fangs, spikes), and the mini bosses are related creatures, not shrunken copies.
+  - Art is drawn in code (`BossArt`) in layers: body, armour (full, then a cracking version below half armour), core cracks (shown once the armour is gone) and breakable parts (legs, segments, tendrils, wings, blade arms, mandibles). Each level's two bosses are drawn into textures at level start (`bossTextures`), and older ones are freed.
+  - Same three states as before: full armour → armour cracking → core exposed. Parts still get shot off, each with its own popup (LEG SNAPPED, TENDRILS SEVERED...), using the old wing/mandible/pod attacks.
+  - **Mini boss:** comes in lower on the screen (about y 370), has half the main boss's armour and health, two phases with softer attacks, and lunges down at the player every few seconds. It arrives halfway through the level (bar 22 of the track, or halfway through the wave count on eased levels) with its own 124 BPM melodic techno track (`miniSong`). Beating it drops a reward cache (2 P, H, B and 25 crystals; no text), then the level track picks up again at the breakdown (`Mus.start(song, bar)`).
+  - Health bars stay at the top in the usual boss bar spot; the track line says MINI BOSS or BOSS FIGHT with the creature's name.
+  - How to Play: "THE BROODMOTHER" page is now "BOSSES".
+  - Test switch `TEST_BOSSES = 1` adds MINI BOSS, MAIN BOSS and NEXT LEVEL buttons to the pause menu. Must be 0 before deploying.
+
 Still to do for 1.0: app packaging (Capacitor), haptics, Android back button, safe-area check on notched phones, icons, screenshots and store listings.
 
 ## Decisions and recommendations so far
