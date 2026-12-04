@@ -123,7 +123,7 @@ const LEVEL_HP_UP = 0.08;
 const SWARM_ARMOUR = { chance: [0, 0, 0, 0.08, 0.14, 0.2, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55], share: 0.6, kinds: ['drone', 'sniper', 'tank', 'splitter'] };
 // TEMPORARY play test: pause menu buttons to call the mini boss or the main boss now, or jump to the next level (0 = off). Must be 0 before deploying.
 const TEST_BOSSES = 0;
-const EARLY_BOSS = { 1: { tough: 0.5, fire: 0.65 }, 2: { tough: 0.5, fire: 0.65 } };   // levels 1-2: bosses and mini bosses have half the armour, health and part strength, and attack about a third less often
+const EASY_BOSS = 0.5;   // on EASY every boss and mini boss (all 12 levels) has half the armour, health and part strength, and fires half the bullets in each volley (HARD unchanged)
 // developer mode: add ?dev=1 to the address for the level-skip key/button, the secret ship and the debug hooks (off for players)
 const DEV = /[?&]dev=1(&|$)/.test(location.search);
 // weapon numbers by power level 1-8 (levels 6-8 only for a ship's own weapon)
@@ -3001,14 +3001,13 @@ class Game extends Phaser.Scene {
   spawnBoss(mini = false) {
     const def = bossDef(this.level, mini), T = bossTextures(this, def), [ox, oy] = T.origin;
     const e = this.add.image(W / 2, -T.bottom - 30, T.body).setOrigin(ox, oy).setDepth(11);
-    const eb = EARLY_BOSS[this.level] || { tough: 1, fire: 1 }, bk = this.ease().boss * eb.tough, mk = mini ? 0.5 : 1;
+    const bk = this.ease().boss * (this.diff === 'easy' ? EASY_BOSS : 1), mk = mini ? 0.5 : 1;
     const hp = Math.round((260 + this.level * 110) * bk * mk), armor = Math.round((300 + this.level * 120) * bk * mk);
     e.crackImg = this.add.image(e.x, e.y, T.cracks).setOrigin(ox, oy).setDepth(11.3).setVisible(false);
     e.armorImg = this.add.image(e.x, e.y, T.armour).setOrigin(ox, oy).setDepth(11.5);
     e.edgeFlash = this.add.image(e.x, e.y, T.edge).setOrigin(ox, oy).setDepth(11.05).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setTint(def.pal === 'red' ? 0xffd0e0 : 0xd8f4ff);   // the outline flashes when the armour is hit
     e.armGlow = this.add.image(e.x, e.y, T.armour).setOrigin(ox, oy).setDepth(11.55).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);   // glows brighter as the armour weakens
     e.coreGlow = this.add.image(e.x, e.y, 'spark').setDepth(11.4).setBlendMode(Phaser.BlendModes.ADD).setTint(def.pal === 'red' ? 0xff4d6d : 0xff5fd2).setScale(0).setAlpha(0);
-    e.fireF = eb.fire;
     Object.assign(e, { armor, maxArmor: armor, extras: [e.armorImg, e.armGlow, e.edgeFlash, e.crackImg, e.coreGlow] });
     const restY = mini ? Math.max(360, 150 + T.top) : Math.max(210, 168 + T.top);
     Object.assign(e, { kind: 'boss', mini, def, T, restY, core: T.core, hp, maxHp: hp, rx: T.rx, ry: T.ry, t: 0, flash: -1, state: 'bossIn', phase: 1, a: 2, b: 3, c: 3, ang: 0, spin: 0, lt: 3.5, lp: 1 });
@@ -3020,7 +3019,7 @@ class Game extends Phaser.Scene {
     T.parts.forEach(P => {
       const n = groups[P.base], share = Phaser.Math.Clamp(2 / n, 0.35, 1), fireMul = Math.max(1, n / 2);   // many small parts: each is weaker and fires less, so the group adds up to about two big ones
       const S = ENEMY[P.kind], q = this.add.image(e.x + P.ox, e.y + P.oy, P.key).setDepth(P.behind ? 10.9 : 12);
-      Object.assign(q, { kind: P.kind, label: P.label, fireMul, hp: S.hp * k * share, rx: P.rx, ry: P.ry, t: 0, flash: -1, state: 'part', ox: P.ox, oy: P.oy, host: e, fireT: S.fire * fireMul * (0.6 + Math.random() * 0.6) / eb.fire });
+      Object.assign(q, { kind: P.kind, label: P.label, fireMul, hp: S.hp * k * share, rx: P.rx, ry: P.ry, t: 0, flash: -1, state: 'part', ox: P.ox, oy: P.oy, host: e, fireT: S.fire * fireMul * (0.6 + Math.random() * 0.6) });
       this.enemies.push(q); e.parts.push(q);
     });
   }
@@ -3033,6 +3032,7 @@ class Game extends Phaser.Scene {
   }
   aim(x, y) { return Math.atan2(this.player.y - y, this.player.x - x); }
   eShot(x, y, a, sp, key = 'orbP') {
+    if (this.bossFire && this.diff === 'easy' && (this.thinN = (this.thinN || 0) + 1) % 2) return;   // EASY: bosses fire every other bullet (a ring of 14 becomes 7, a fan of 5 becomes 3)
     const b = this.eShots.get(); if (!b) return;
     b.setTexture(key).setPosition(x, y).setRotation(a - Math.PI / 2);
     sp *= this.ease().shot; b.vx = Math.cos(a) * sp; b.vy = Math.sin(a) * sp; b.r = key === 'needle' ? 4 : 5;
@@ -3077,7 +3077,7 @@ class Game extends Phaser.Scene {
       this.startPhase(e, ph);
     }
     if (this.dead) return;
-    const rg = (1 + 0.1 * (e.rage || 0)) * (e.fireF || 1);   // fireF < 1 on levels 1-2: slower attacks                             // each broken part makes the core attack faster
+    const rg = 1 + 0.1 * (e.rage || 0);                             // each broken part makes the core attack faster
     e.a -= dt * rg; e.b -= dt * rg; e.c -= dt * rg; e.spin += dt;
     const bx = e.x + e.core[0], by = e.y + e.core[1] + 20;
     if (e.mini) {                                                   // softer attacks than the main boss
@@ -3101,7 +3101,7 @@ class Game extends Phaser.Scene {
       const soft = !e.def.elite, arms = soft ? 3 : 4;
       if (e.a <= 0) { e.a = soft ? 0.11 : 0.08; e.ang -= 0.27; for (let k = 0; k < arms; k++) this.eShot(bx, by, e.ang + k * Math.PI * 2 / arms, 240, 'orbB'); }
       if (e.b <= 0) { e.b = soft ? 2.1 : 1.6; this.fan(bx, by + 14, soft ? 5 : 7, 0.8, 340, 'orbY'); }
-      if (e.c <= 0) { e.c = soft ? 4.5 : 3; this.spawn({ kind: 'kamikaze' }); this.spawn({ kind: 'kamikaze' }); }
+      if (e.c <= 0) { e.c = soft ? 4.5 : 3; this.spawn({ kind: 'kamikaze' }); if (this.diff !== 'easy') this.spawn({ kind: 'kamikaze' }); }   // one kamikaze at a time on EASY
     }
   }
   // a boss part was shot off: its attack stops, the core gets angrier, and stripping every part pays a bonus
@@ -3513,7 +3513,7 @@ class Game extends Phaser.Scene {
           if (hb.state === 'boss' && !this.dead) {
             e.fireT -= dt;
             if (e.fireT <= 0) {
-              e.fireT = ENEMY[e.kind].fire * rand(0.85, 1.15) * (hb.mini ? 1.6 : 1) * (e.fireMul || 1) / (hb.fireF || 1);   // a mini boss's parts fire less often
+              e.fireT = ENEMY[e.kind].fire * rand(0.85, 1.15) * (hb.mini ? 1.6 : 1) * (e.fireMul || 1);   // a mini boss's parts fire less often
               this.bossFire = true;
               if (e.kind === 'bwing') { this.fan(e.x, e.y + 10, 3, 0.45, 230, 'orbY'); Snd.play('splitFire'); }
               else if (e.kind === 'bjaw') { const a = this.aim(e.x, e.y); for (let i = 0; i < 3; i++) this.time.delayedCall(i * 90, () => { if (!e.dead) { this.bossFire = true; this.eShot(e.x, e.y + 14, a, 330, 'needle'); this.bossFire = false; } }); Snd.play('snipe'); }
