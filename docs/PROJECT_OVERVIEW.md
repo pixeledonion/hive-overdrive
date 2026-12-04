@@ -248,3 +248,5 @@ Still to do for 1.0: app packaging (Capacitor), haptics, Android back button, sa
 3. What wave did you reach? Too hard or too easy anywhere?
 4. Any stutter or slowdown? Which iPhone model?
 5. What did you want more of?
+
+**Easier first two bosses (4 Dec 2026).** On levels 1 and 2 the mini bosses and main bosses have half the armour, half the core health and half the strength in their breakable parts, and every attack (core and parts) fires about a third less often (`EARLY_BOSS` near the top of `index.html`). Level 1 main boss: 168 armour / 148 health instead of 336 / 296. Level 3 onwards and the Elite loop are unchanged.
