@@ -2610,7 +2610,7 @@ class Game extends Phaser.Scene {
   // Runs when each 16th note is heard: beat pulse, and the boss when the boss track starts
   musicStep(ev) {
     this.mus = ev;
-    if (ev.s % 4 === 0 && ev.sec !== 'break' && !ev.pre && ev.song && !ev.song.hangar) this.beatPulse = 1;
+    if (ev.s % 4 === 0 && ev.sec !== 'break' && !ev.pre && ev.song && !ev.song.hangar && (!ev.song.title || ev.kick)) this.beatPulse = 1;   // on the title track the screen glow waits for the kick drum
     if (ev.kick && ev.song && ev.song.title) this.kickPulse = 1;      // the title logo flickers only when the kick drum actually plays
     if (this.state !== 'play' || this.dead) return;
     if (ev.drop0) this.flash(0.12);
