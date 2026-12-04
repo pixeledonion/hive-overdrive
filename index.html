@@ -3381,11 +3381,11 @@ class Game extends Phaser.Scene {
     if (this.state === 'title') {
       this.updateDemo(dt);
       if (this.player.visible) { this.player.setVisible(false); this.thrust.stop(); }
-      const onStart = this.titleStep === 'start';
+      const step = this.titleStep, L = step === 'start' ? LOGO_BIG : step === 'menu' ? LOGO_SMALL : null;
       this.kickPulse = Math.max(0, (this.kickPulse || 0) - dt * 5);
-      if (onStart) {                                                   // lights on: the logo swells on each kick drum of the title theme (still until the kick comes in)
+      if (L && !this.panel && !this.tweens.isTweening(this.logo)) {   // start screen and menu: the logo swells on each kick drum of the title theme (still until the kick comes in)
         const beat = Mus.on && Mus.song && Mus.song.title ? this.kickPulse : 0;
-        this.logo.setScale(LOGO_BIG.s * (1 + 0.035 * beat));           // a slight swell on each kick (no flicker)
+        this.logo.setScale(L.s * (1 + 0.035 * beat));                  // a slight swell on each kick (no flicker)
       }
       return;
     }
