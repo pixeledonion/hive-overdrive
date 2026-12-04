@@ -1855,7 +1855,8 @@ class Game extends Phaser.Scene {
   }
   buildTitle() {
     const c = this.titleUI = this.add.container(0, 0).setDepth(110);
-    this.makeLogo(); c.add(this.logo = this.add.image(W / 2, LOGO_BIG.y, 'logo').setScale(LOGO_BIG.s));   // big on the start screen, small above the menu
+    this.makeLogo(); c.add(this.logo = this.add.image(W / 2, LOGO_BIG.y, 'logo').setScale(LOGO_BIG.s));
+    c.add(this.logoFlash = this.add.image(W / 2, LOGO_BIG.y, 'logo').setScale(LOGO_BIG.s).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setVisible(false));   // neon flash on the beat   // big on the start screen, small above the menu
     // the ship and difficulty screens show a plain heading instead of the logo (the same style as the HOW TO PLAY title)
     c.add(this.headShip = this.add.text(W / 2, 103, 'CHOOSE YOUR SHIP', st(40, '#5ff2ff')).setOrigin(0.5).setVisible(false));
     c.add(this.headDiff = this.add.text(W / 2, 103, 'CHOOSE DIFFICULTY', st(40, '#5ff2ff')).setOrigin(0.5).setVisible(false));
@@ -1893,6 +1894,8 @@ class Game extends Phaser.Scene {
     const go = this.add.text(W / 2, 780, tapText, st(30, '#a8ffe0')).setOrigin(0.5); this.startUI.add(go);
     this.lights = this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.82).setDepth(112);   // the cabinet's lights are off until the first tap
     this.tweens.add({ targets: go, alpha: 0.25, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.goDark = this.add.text(W / 2, 780, tapText, st(30, '#a8ffe0')).setOrigin(0.5).setDepth(113).setAlpha(0.55);   // a copy above the dark cover so "TAP TO START" is easier to see with the lights off
+    this.tweens.add({ targets: this.goDark, alpha: 0.2, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     const help = this.touch
       ? 'Drag anywhere to fly. Your guns fire on their own.\nHold your finger still to focus. Pink button: nova bomb.'
       : 'Arrows/WASD fly, Shift focus.  B: nova bomb   P: pause   M: sound';
@@ -2066,6 +2069,7 @@ class Game extends Phaser.Scene {
     if (this.titleStep === 'dark') {
       this.titleStep = 'lighting'; Snd.init(); Snd.play('powerOn'); this.titleMusic();
       [[0, 0.2], [70, 0.82], [130, 0.12], [210, 0.76], [300, 0.06], [390, 0.6], [520, 0]].forEach(([ms, a]) => this.time.delayedCall(ms, () => { this.lights.setAlpha(a); this.logoLit(a < 0.5); }));
+      this.goDark.setVisible(false);
       this.time.delayedCall(560, () => { this.lights.setVisible(false); if (this.titleStep === 'lighting') this.titleStep = 'start'; });
       return;
     }
@@ -3377,10 +3381,12 @@ class Game extends Phaser.Scene {
     if (this.state === 'title') {
       this.updateDemo(dt);
       if (this.player.visible) { this.player.setVisible(false); this.thrust.stop(); }
-      if (this.titleStep === 'start') {                                // lights on: the logo pulses on each beat of the title theme
-        const beat = Mus.on && Mus.song && Mus.song.title ? this.beatPulse : Math.exp(-((this.t * 112 / 60) % 1) * 5);
-        this.logo.setScale(LOGO_BIG.s * (1 + 0.02 * beat));
-      }
+      const fl = this.logoFlash, onStart = this.titleStep === 'start';
+      if (onStart) {                                                   // lights on: the logo's neon flickers on each beat of the title theme, and holds steady between beats
+        const beat = Mus.on && Mus.song && Mus.song.title ? this.beatPulse : 0;
+        this.logo.setAlpha(beat > 0.9 ? 0.45 : 1);                     // a quick dip right on the beat...
+        fl.setVisible(true).setPosition(this.logo.x, this.logo.y).setScale(this.logo.scale).setAlpha(beat > 0.9 ? 0 : beat * 0.85);   // ...then a bright flash that fades out
+      } else if (fl.visible) { fl.setVisible(false); this.logo.setAlpha(1); }
       return;
     }
     if (this.hitStop > 0) { this.hitStop -= dt; return; }
