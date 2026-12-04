@@ -123,7 +123,6 @@ const LEVEL_HP_UP = 0.08;
 const SWARM_ARMOUR = { chance: [0, 0, 0, 0.08, 0.14, 0.2, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55], share: 0.6, kinds: ['drone', 'sniper', 'tank', 'splitter'] };
 // TEMPORARY play test: pause menu buttons to call the mini boss or the main boss now, or jump to the next level (0 = off). Must be 0 before deploying.
 const TEST_BOSSES = 0;
-const EASY_BOSS = 0.5;   // on EASY every boss and mini boss (all 12 levels) has half the armour, health and part strength, and fires half the bullets in each volley (HARD unchanged)
 // developer mode: add ?dev=1 to the address for the level-skip key/button, the secret ship and the debug hooks (off for players)
 const DEV = /[?&]dev=1(&|$)/.test(location.search);
 // weapon numbers by power level 1-8 (levels 6-8 only for a ship's own weapon)
@@ -3001,7 +3000,7 @@ class Game extends Phaser.Scene {
   spawnBoss(mini = false) {
     const def = bossDef(this.level, mini), T = bossTextures(this, def), [ox, oy] = T.origin;
     const e = this.add.image(W / 2, -T.bottom - 30, T.body).setOrigin(ox, oy).setDepth(11);
-    const bk = this.ease().boss * (this.diff === 'easy' ? EASY_BOSS : 1), mk = mini ? 0.5 : 1;
+    const bk = this.ease().boss, mk = mini ? 0.5 : 1;
     const hp = Math.round((260 + this.level * 110) * bk * mk), armor = Math.round((300 + this.level * 120) * bk * mk);
     e.crackImg = this.add.image(e.x, e.y, T.cracks).setOrigin(ox, oy).setDepth(11.3).setVisible(false);
     e.armorImg = this.add.image(e.x, e.y, T.armour).setOrigin(ox, oy).setDepth(11.5);
@@ -3101,7 +3100,7 @@ class Game extends Phaser.Scene {
       const soft = !e.def.elite, arms = soft ? 3 : 4;
       if (e.a <= 0) { e.a = soft ? 0.11 : 0.08; e.ang -= 0.27; for (let k = 0; k < arms; k++) this.eShot(bx, by, e.ang + k * Math.PI * 2 / arms, 240, 'orbB'); }
       if (e.b <= 0) { e.b = soft ? 2.1 : 1.6; this.fan(bx, by + 14, soft ? 5 : 7, 0.8, 340, 'orbY'); }
-      if (e.c <= 0) { e.c = soft ? 4.5 : 3; this.spawn({ kind: 'kamikaze' }); if (this.diff !== 'easy') this.spawn({ kind: 'kamikaze' }); }   // one kamikaze at a time on EASY
+      if (e.c <= 0) { e.c = soft ? 4.5 : 3; this.spawn({ kind: 'kamikaze' }); this.spawn({ kind: 'kamikaze' }); }
     }
   }
   // a boss part was shot off: its attack stops, the core gets angrier, and stripping every part pays a bonus
