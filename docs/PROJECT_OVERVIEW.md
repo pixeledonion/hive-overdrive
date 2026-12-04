@@ -250,3 +250,5 @@ Still to do for 1.0: app packaging (Capacitor), haptics, Android back button, sa
 5. What did you want more of?
 
 **Fewer boss bullets on EASY (4 Dec 2026).** On EASY every mini boss and main boss (all 12 levels) fires every other bullet: a ring of 14 becomes 7, a fan of 5 becomes 3, spirals are half as dense (in `eShot`, for shots fired while `bossFire` is set). Armour, core health and breakable parts are unchanged, because blasting them off is the fun part; HARD is unchanged. (Earlier the same day we tried halving boss toughness, first on levels 1-2, then on all EASY levels; both were dropped.)
+
+**Six nova bombs (4 Dec 2026).** You can now carry up to 6 nova bombs (was 5): `MAX_BOMBS` near the top of `index.html` sets the shop limit, the "spare B becomes a P" rule and the How to Play text.

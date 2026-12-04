@@ -123,6 +123,7 @@ const LEVEL_HP_UP = 0.08;
 const SWARM_ARMOUR = { chance: [0, 0, 0, 0.08, 0.14, 0.2, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55], share: 0.6, kinds: ['drone', 'sniper', 'tank', 'splitter'] };
 // TEMPORARY play test: pause menu buttons to call the mini boss or the main boss now, or jump to the next level (0 = off). Must be 0 before deploying.
 const TEST_BOSSES = 0;
+const MAX_BOMBS = 6;   // nova bombs you can carry (was 5)
 // developer mode: add ?dev=1 to the address for the level-skip key/button, the secret ship and the debug hooks (off for players)
 const DEV = /[?&]dev=1(&|$)/.test(location.search);
 // weapon numbers by power level 1-8 (levels 6-8 only for a ship's own weapon)
@@ -280,7 +281,7 @@ const HOWTO = [
   ['FOCUS', 'Hold your finger still for a moment to focus. Your wings open, you slow down for fine dodging, your gun tightens into its strongest form, and your homing ability fires faster.\n\nThe glowing dot is your true hitbox. Only that dot can be hit.', 'hold Shift.', 'focus'],
   ['WEAPONS AND POWER', 'Catch P to charge your weapon. Each level needs more charges, shown as pips by the weapon name.\n\nYour ship\'s own weapon climbs to level 8. Getting hit costs one level.\n\nMint is always yours. Every other colour is the Hive.', '', 'power'],
   ['CRYSTALS AND THE HANGAR', 'Every enemy drops mint crystals. Fly near them and they pull in.\n\nAfter each boss you land in the Hangar. Spend crystals on Overclock, your ship\'s special ability, Crystal Magnet, Nova Bombs and Spare Hulls. Each crystal also adds 15 points.', '', 'crystals'],
-  ['PICKUPS', 'P: power charge.\nH: shield. Takes one hit for you, then it\'s gone.\nB: nova bomb. Wipes enemy bullets and hits everything on screen. Hold up to 5.\n\nTap the pink button to fire a nova bomb.', 'B fires a nova bomb.', 'pickups'],
+  ['PICKUPS', 'P: power charge.\nH: shield. Takes one hit for you, then it\'s gone.\nB: nova bomb. Wipes enemy bullets and hits everything on screen. Hold up to 6.\n\nTap the pink button to fire a nova bomb.', 'B fires a nova bomb.', 'pickups'],
   ['SCORING', 'CHAIN: kill fast to build a chain. Every 8 kills raises your multiplier, up to x8.\n\nGRAZE: skim past enemy bullets for bonus points.\n\nSTING: kill enemies close to your ship for up to 5 extra crystals.', '', 'scoring'],
   ['THE GILDER', 'Watch for a gold arrow at the edge of the screen. A line of five Gilders is about to cross.\n\nEach one drops a gold capsule as it passes, so dodge as you chase. Shoot down all five before any escape for a GOLD RUN: a big bonus and a shower of crystals.', '', 'gilder'],
   ['ARMOURED SWARM', 'From level 4 some enemies arrive inside a pale hex shield, and from level 7 many more do.\n\nThe shield soaks up your shots, turns red as it weakens, then shatters for bonus points and a crystal. Only then can you hurt the enemy inside.\n\nThe swarm also gets tougher with every level.', '', 'shield'],
@@ -2630,7 +2631,7 @@ class Game extends Phaser.Scene {
       { name: 'OVERCLOCK', desc: 'Main gun fires faster', lvl: u.rate, max: 4, cost: [180, 360, 600, 960][u.rate], buy: () => u.rate++ },
       { name: this.ship.sub, desc: this.ship.subDesc, lvl: u.missile, max: 3, cost: [270, 540, 900][u.missile], buy: () => u.missile++ },
       { name: 'CRYSTAL MAGNET', desc: 'Pull crystals in from farther away', lvl: u.magnet, max: 3, cost: [120, 270, 480][u.magnet], buy: () => u.magnet++ },
-      { name: 'NOVA BOMB', desc: 'Clears the screen. Hold up to 5', lvl: this.bombs, max: 5, cost: 180, buy: () => this.bombs++ },
+      { name: 'NOVA BOMB', desc: 'Clears the screen. Hold up to 6', lvl: this.bombs, max: MAX_BOMBS, cost: 180, buy: () => this.bombs++ },
       { name: 'SPARE HULL', desc: 'One extra life. Hold up to 7', lvl: this.lives, max: 7, cost: 750, buy: () => this.lives++ },
     ];
   }
@@ -3266,7 +3267,7 @@ class Game extends Phaser.Scene {
   drop(x, y, kind) {
     const p = this.pickups.get(); if (!p) return;
     // pickups you can't use turn into ones you can: H with a shield up, or B with a full set of bombs, become P; P at max power becomes a gold crystal
-    if ((kind === 'H' && this.shield) || (kind === 'B' && this.bombs >= 5)) kind = 'P';
+    if ((kind === 'H' && this.shield) || (kind === 'B' && this.bombs >= MAX_BOMBS)) kind = 'P';
     if (kind === 'P' && this.power >= this.capFor(this.weapon)) kind = 'gold';
     const gem = kind === 'gem';
     p.setTexture(gem ? 'gem' : kind === 'gold' ? 'gemGold' : 'pu_' + kind).setPosition(x + rand(-8, 8), y + rand(-8, 8)).setBlendMode(gem ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL);
@@ -3291,7 +3292,7 @@ class Game extends Phaser.Scene {
         break;
       }
       case 'H': if (this.shield) this.charge(x, y); else { this.shield = 1; this.popup(x, y, 'SHIELD', '#8fb0ff'); } break;   // one shield at a time, lasts one hit; a spare counts as a P
-      case 'B': if (this.bombs >= 5) this.charge(x, y); else { this.bombs++; this.popup(x, y, 'NOVA BOMB', '#ff5fd2'); } break;   // a spare bomb counts as a P
+      case 'B': if (this.bombs >= MAX_BOMBS) this.charge(x, y); else { this.bombs++; this.popup(x, y, 'NOVA BOMB', '#ff5fd2'); } break;   // a spare bomb counts as a P
       case 'gold': this.addScore(1000); this.popup(x, y, 'GOLD +1000', '#ffd166'); Snd.play('gem'); break;
     }
   }
