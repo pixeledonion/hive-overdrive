@@ -1855,8 +1855,7 @@ class Game extends Phaser.Scene {
   }
   buildTitle() {
     const c = this.titleUI = this.add.container(0, 0).setDepth(110);
-    this.makeLogo(); c.add(this.logo = this.add.image(W / 2, LOGO_BIG.y, 'logo').setScale(LOGO_BIG.s));
-    c.add(this.logoFlash = this.add.image(W / 2, LOGO_BIG.y, 'logo').setScale(LOGO_BIG.s).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setVisible(false));   // neon flash on the beat   // big on the start screen, small above the menu
+    this.makeLogo(); c.add(this.logo = this.add.image(W / 2, LOGO_BIG.y, 'logo').setScale(LOGO_BIG.s));   // big on the start screen, small above the menu
     // the ship and difficulty screens show a plain heading instead of the logo (the same style as the HOW TO PLAY title)
     c.add(this.headShip = this.add.text(W / 2, 103, 'CHOOSE YOUR SHIP', st(40, '#5ff2ff')).setOrigin(0.5).setVisible(false));
     c.add(this.headDiff = this.add.text(W / 2, 103, 'CHOOSE DIFFICULTY', st(40, '#5ff2ff')).setOrigin(0.5).setVisible(false));
@@ -3382,13 +3381,12 @@ class Game extends Phaser.Scene {
     if (this.state === 'title') {
       this.updateDemo(dt);
       if (this.player.visible) { this.player.setVisible(false); this.thrust.stop(); }
-      const fl = this.logoFlash, onStart = this.titleStep === 'start';
+      const onStart = this.titleStep === 'start';
       this.kickPulse = Math.max(0, (this.kickPulse || 0) - dt * 5);
-      if (onStart) {                                                   // lights on: the logo's neon flickers and swells on each kick drum of the title theme (still until the kick comes in)
+      if (onStart) {                                                   // lights on: the logo swells on each kick drum of the title theme (still until the kick comes in)
         const beat = Mus.on && Mus.song && Mus.song.title ? this.kickPulse : 0;
-        this.logo.setAlpha(beat > 0.9 ? 0.45 : 1).setScale(LOGO_BIG.s * (1 + 0.035 * beat));   // a quick dip right on the kick, and a slight swell...
-        fl.setVisible(true).setPosition(this.logo.x, this.logo.y).setScale(this.logo.scale).setAlpha(beat > 0.9 ? 0 : beat * 0.85);   // ...then a bright flash that fades out
-      } else if (fl.visible) { fl.setVisible(false); this.logo.setAlpha(1); if (this.titleStep === 'menu' && !this.tweens.isTweening(this.logo)) this.logo.setScale(LOGO_SMALL.s); }
+        this.logo.setScale(LOGO_BIG.s * (1 + 0.035 * beat));           // a slight swell on each kick (no flicker)
+      }
       return;
     }
     if (this.hitStop > 0) { this.hitStop -= dt; return; }
